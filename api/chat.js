@@ -1,7 +1,13 @@
-import { addAppointment, appendChat, listChat } from '../lib/db.js'
+import { LimitExceededError, addAppointment, appendChat, listChat } from '../lib/db.js'
 import { processChat } from '../lib/chatEngine.js'
 import { MAX_MESSAGE_LENGTH } from '../lib/defaults.js'
-import { badRequest, json, readJson, requireViewer } from '../lib/http.js'
+import {
+  badRequest,
+  enforceWriteRateLimit,
+  json,
+  readJson,
+  requireViewer,
+} from '../lib/http.js'
 
 export async function GET(request) {
   const viewer = await requireViewer(request)
@@ -15,6 +21,10 @@ export async function GET(request) {
 export async function POST(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
+
+  const limited = enforceWriteRateLimit(viewer.userId, 'chat')
+  if (limited) return limited
+
   const body = await readJson(request)
   if (body instanceof Response) return body
   if (!body || typeof body.message !== 'string') {
@@ -27,13 +37,20 @@ export async function POST(request) {
   }
   const sessionId = String(body.session_id || 'patient').slice(0, 64)
 
-  await appendChat(viewer.userId, sessionId, 'user', message, viewer.stage)
-  const result = processChat(`${viewer.stage}:${viewer.userId}:${sessionId}`, message)
-  const ai = await appendChat(viewer.userId, sessionId, 'ai', result.reply, viewer.stage)
+  try {
+    await appendChat(viewer.userId, sessionId, 'user', message, viewer.stage)
+    const result = processChat(`${viewer.stage}:${viewer.userId}:${sessionId}`, message)
+    const ai = await appendChat(viewer.userId, sessionId, 'ai', result.reply, viewer.stage)
 
-  if (result.appointment?.status === 'confirmed') {
-    await addAppointment(viewer.userId, result.appointment, viewer.stage)
+    if (result.appointment?.status === 'confirmed') {
+      await addAppointment(viewer.userId, result.appointment, viewer.stage)
+    }
+
+    return json({ reply: result.reply, message: ai })
+  } catch (err) {
+    if (err instanceof LimitExceededError) {
+      return badRequest(err.message)
+    }
+    throw err
   }
-
-  return json({ reply: result.reply, message: ai })
 }

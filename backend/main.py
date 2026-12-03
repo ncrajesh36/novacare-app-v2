@@ -1,8 +1,10 @@
-from fastapi import FastAPI, HTTPException
+import os
+import secrets
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from db import backend_status, init_db, save_appointment, save_chat
+from db import backend_status, init_db, save_appointment, save_chat, using_database
 
 app = FastAPI()
 
@@ -16,23 +18,42 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 MAX_SESSIONS = 200
 MAX_MESSAGE_LENGTH = 2000
 sessions: dict[str, dict] = {}
+BACKEND_TOKEN = (os.environ.get("NOVACARE_BACKEND_TOKEN") or "").strip()
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_LENGTH)
-    session_id: str = Field(default="default", max_length=64)
-    user_id: str = Field(default="local-dev", max_length=128)
+    session_id: str = Field(default="patient", max_length=64)
 
 
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
+
+
+def require_backend_auth(authorization: str | None) -> None:
+    """Protect Postgres-backed writes. Local memory mode stays tokenless."""
+    if not using_database():
+        return
+
+    if not BACKEND_TOKEN:
+        raise HTTPException(
+            status_code=503,
+            detail="NOVACARE_BACKEND_TOKEN must be set when DATABASE_URL is configured",
+        )
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing bearer token")
+
+    provided = authorization.removeprefix("Bearer ").strip()
+    if not provided or not secrets.compare_digest(provided, BACKEND_TOKEN):
+        raise HTTPException(status_code=401, detail="Invalid bearer token")
 
 
 def prune_sessions() -> None:
@@ -176,12 +197,17 @@ def process(session_id: str, message: str) -> tuple[str, dict | None]:
 
 
 @app.post("/chat")
-def chat(req: ChatRequest):
+def chat(req: ChatRequest, authorization: str | None = Header(default=None)):
+    require_backend_auth(authorization)
+
     if len(sessions) >= MAX_SESSIONS and req.session_id not in sessions:
         raise HTTPException(status_code=429, detail="Too many active sessions")
 
-    user_id = req.user_id.strip() or "local-dev"
-    session_id = req.session_id.strip() or "default"
+    # Never trust a client-supplied user id. Memory mode uses a fixed local principal;
+    # Postgres mode uses a server-side service principal after bearer auth.
+    user_id = "backend-service" if using_database() else "local-dev"
+    session_id = req.session_id.strip() or "patient"
+
     save_chat(user_id, session_id, "user", req.message)
     reply, appointment = process(session_id, req.message)
     save_chat(user_id, session_id, "ai", reply)
@@ -198,4 +224,8 @@ def chat(req: ChatRequest):
 @app.get("/")
 def root():
     status = backend_status()
-    return {"status": "Healthcare AI running", **status}
+    return {
+        "status": "Healthcare AI running",
+        **status,
+        "authRequired": using_database(),
+    }

@@ -25,6 +25,16 @@ def using_database() -> bool:
     return bool(DATABASE_URL)
 
 
+# Re-export for FastAPI auth checks.
+__all__ = [
+    "using_database",
+    "init_db",
+    "save_chat",
+    "save_appointment",
+    "backend_status",
+]
+
+
 def _next_id() -> int:
     _memory["next_id"] += 1
     return _memory["next_id"]

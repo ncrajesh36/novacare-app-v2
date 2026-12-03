@@ -1,6 +1,12 @@
-import { addCapture, listCaptures } from '../lib/db.js'
+import { LimitExceededError, addCapture, listCaptures } from '../lib/db.js'
 import { MAX_CAPTURE_NOTE } from '../lib/defaults.js'
-import { badRequest, json, readJson, requireViewer } from '../lib/http.js'
+import {
+  badRequest,
+  enforceWriteRateLimit,
+  json,
+  readJson,
+  requireViewer,
+} from '../lib/http.js'
 
 export async function GET(request) {
   const viewer = await requireViewer(request)
@@ -12,6 +18,10 @@ export async function GET(request) {
 export async function POST(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
+
+  const limited = enforceWriteRateLimit(viewer.userId, 'captures')
+  if (limited) return limited
+
   const body = await readJson(request)
   if (body instanceof Response) return body
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -33,11 +43,18 @@ export async function POST(request) {
     note = body.note.trim().slice(0, MAX_CAPTURE_NOTE)
   }
 
-  // Demo until a real camera/OCR path exists — always mark source as demo.
-  const capture = await addCapture(
-    viewer.userId,
-    { systolic, diastolic, source: 'demo', note },
-    viewer.stage,
-  )
-  return json({ capture })
+  try {
+    // Demo until a real camera/OCR path exists — always mark source as demo.
+    const capture = await addCapture(
+      viewer.userId,
+      { systolic, diastolic, source: 'demo', note },
+      viewer.stage,
+    )
+    return json({ capture })
+  } catch (err) {
+    if (err instanceof LimitExceededError) {
+      return badRequest(err.message)
+    }
+    throw err
+  }
 }
