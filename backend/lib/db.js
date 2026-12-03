@@ -67,7 +67,7 @@ async function ensureSchema() {
   const p = getPool()
   if (!p || schemaReady) return p
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-  const migrationsDir = path.join(root, 'migrations')
+  const migrationsDir = path.join(root, 'database', 'migrations')
   const files = fs
     .readdirSync(migrationsDir)
     .filter((name) => name.endsWith('.sql'))

@@ -1,4 +1,4 @@
-import { requireIdentity } from '../cursor/identity.js'
+import { requireIdentity } from '../../cursor/identity.js'
 import { MAX_BODY_BYTES, WRITE_RATE_LIMIT, WRITE_RATE_WINDOW_MS } from './defaults.js'
 import { checkRateLimit } from './rateLimit.js'
 

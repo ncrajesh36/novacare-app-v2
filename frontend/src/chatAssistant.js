@@ -1,5 +1,5 @@
 import { api } from './apiClient'
-import { processChat } from '../lib/chatEngine.js'
+import { processChat } from '../../backend/lib/chatEngine.js'
 
 export function processLocalChat(sessionId, message) {
   return processChat(`local:${sessionId}`, message).reply

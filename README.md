@@ -1,16 +1,26 @@
-# React + Vite
+# NovaCare
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Care companion app for patients and caregivers across Central and South America.
 
-Currently, two official plugins are available:
+## Repository layout
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Path | Purpose |
+| --- | --- |
+| `frontend/` | React UI (Vite + Tailwind + PWA) |
+| `backend/` | Node API handlers, shared server libs, optional Python FastAPI |
+| `database/` | Postgres SQL migrations |
+| `cursor/` | Cursor Live Apps identity helpers |
+| `migrations/` | Symlink → `database/migrations` (required by Cursor hosting) |
+| `api/` | Symlink → `backend/api` (stable `/api` entry for hosting) |
+| `lib/` | Symlink → `backend/lib` |
 
-## React Compiler
+Root keeps `package.json`, `vite.config.js`, and `cursor-app.json` so one publishable app stays at the repository root.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Local development
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```bash
+npm install
+npm run dev
+# optional Python chat server:
+npm run backend
+```

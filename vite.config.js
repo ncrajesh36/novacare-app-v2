@@ -1,11 +1,19 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { viteApiPlugin } from './server/vite-api-plugin.js'
+import { viteApiPlugin } from './backend/server/vite-api-plugin.js'
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url))
+const frontendDir = path.join(rootDir, 'frontend')
 
 // https://vite.dev/config/
 export default defineConfig({
+  root: frontendDir,
+  publicDir: path.join(frontendDir, 'public'),
+  envDir: rootDir,
   plugins: [
     react(),
     tailwindcss(),
@@ -61,4 +69,13 @@ export default defineConfig({
       },
     }),
   ],
+  server: {
+    fs: {
+      allow: [rootDir],
+    },
+  },
+  build: {
+    outDir: path.join(rootDir, 'dist'),
+    emptyOutDir: true,
+  },
 })
