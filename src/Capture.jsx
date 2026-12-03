@@ -5,6 +5,7 @@ import { api } from './apiClient'
 function Capture({ onCaptured }) {
   const [stage, setStage] = useState('idle') // idle | working | done
   const [reading, setReading] = useState(null)
+  const [note, setNote] = useState('')
 
   const startCapture = async () => {
     setStage('working')
@@ -13,17 +14,18 @@ function Capture({ onCaptured }) {
     await new Promise((r) => setTimeout(r, 900))
     const sys = 118 + Math.floor(Math.random() * 20)
     const dia = 74 + Math.floor(Math.random() * 12)
+    const trimmedNote = note.trim()
 
     try {
       await api('/api/captures', {
         method: 'POST',
-        body: JSON.stringify({ systolic: sys, diastolic: dia }),
+        body: JSON.stringify({ systolic: sys, diastolic: dia, note: trimmedNote }),
       })
     } catch {
       // Still show the demo reading locally if the API is offline.
     }
 
-    setReading({ sys, dia })
+    setReading({ sys, dia, note: trimmedNote })
     setStage('done')
     onCaptured(`Demo BP sample logged: ${sys}/${dia} mmHg`)
   }
@@ -31,12 +33,20 @@ function Capture({ onCaptured }) {
   const reset = () => {
     setStage('idle')
     setReading(null)
+    setNote('')
   }
 
   return (
     <div className="max-w-sm">
       {stage === 'idle' && (
         <div className="space-y-3">
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Optional note (e.g. after morning walk)"
+            maxLength={240}
+            className="w-full border border-gray-200 rounded-full px-4 py-2 text-sm outline-none focus:border-teal-400"
+          />
           <button
             onClick={startCapture}
             className="w-full flex items-center gap-3 p-5 rounded-2xl bg-teal-50 border border-teal-100"
@@ -66,6 +76,7 @@ function Capture({ onCaptured }) {
           <p className="text-2xl font-bold text-gray-900">
             {reading.sys}/{reading.dia} <span className="text-sm font-normal text-gray-500">mmHg</span>
           </p>
+          {reading.note ? <p className="text-xs text-gray-500 mt-2">{reading.note}</p> : null}
           <button
             onClick={reset}
             className="mt-4 w-full py-2 rounded-full bg-teal-600 text-white text-sm font-semibold"

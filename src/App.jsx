@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Home, Camera, Bell, Sparkles, Wallet as WalletIcon, MessageCircle, Share } from 'lucide-react'
+import { Home, Camera, Bell, Sparkles, Wallet as WalletIcon, MessageCircle, Share, Database } from 'lucide-react'
 import ReminderList from './ReminderList'
 import AlertList from './AlertList'
 import Capture from './Capture'
 import Wallet from './Wallet'
 import Chat from './Chat'
+import DataBrowser from './DataBrowser'
 import { api } from './apiClient'
 
 const FALLBACK_REMINDERS = [
@@ -119,11 +120,13 @@ function App() {
     { key: 'capture', label: 'Capture', icon: Camera },
     { key: 'reminders', label: 'Reminders', icon: Bell },
     { key: 'chat', label: 'Talk', icon: MessageCircle },
+    { key: 'data', label: 'Data', icon: Database },
   ]
   const sponsorTabs = [
     { key: 'dashboard', label: 'Dashboard', icon: Home },
     { key: 'alerts', label: 'Alerts', icon: Bell },
     { key: 'wallet', label: 'Wallet', icon: WalletIcon },
+    { key: 'data', label: 'Data', icon: Database },
   ]
 
   return (
@@ -205,6 +208,12 @@ function App() {
                   <Chat />
                 </>
               )}
+              {patientTab === 'data' && (
+                <>
+                  <h1 className="text-2xl font-bold text-gray-900 mb-4">Stored data</h1>
+                  <DataBrowser />
+                </>
+              )}
             </>
           ) : (
             <>
@@ -224,6 +233,12 @@ function App() {
                 <>
                   <h1 className="text-2xl font-bold text-gray-900 mb-4">Wallet</h1>
                   <Wallet balance={balance} onTopup={topUp} />
+                </>
+              )}
+              {sponsorTab === 'data' && (
+                <>
+                  <h1 className="text-2xl font-bold text-gray-900 mb-4">Stored data</h1>
+                  <DataBrowser />
                 </>
               )}
             </>

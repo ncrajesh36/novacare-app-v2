@@ -2,9 +2,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from db import backend_status, init_db, save_appointment, save_chat
+
 app = FastAPI()
 
-# Local-dev only: Vite is same-origin via proxy in the published app path.
 ALLOWED_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://localhost:5173",
@@ -26,6 +27,12 @@ sessions: dict[str, dict] = {}
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_LENGTH)
     session_id: str = Field(default="default", max_length=64)
+    user_id: str = Field(default="local-dev", max_length=128)
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    init_db()
 
 
 def prune_sessions() -> None:
@@ -100,7 +107,7 @@ def recommend_doctor(msg: str) -> str:
     return "General Physician"
 
 
-def process(session_id: str, message: str) -> str:
+def process(session_id: str, message: str) -> tuple[str, dict | None]:
     prune_sessions()
     state = sessions.setdefault(
         session_id,
@@ -115,33 +122,43 @@ def process(session_id: str, message: str) -> str:
     intent = detect_intent(msg)
 
     if intent == "thanks":
-        return "😊 You're welcome! Take care and stay healthy."
+        return "😊 You're welcome! Take care and stay healthy.", None
 
     if intent == "greeting":
         state["step"] = "idle"
-        return "👋 Hello! Please describe your symptoms so I can help you."
+        return "👋 Hello! Please describe your symptoms so I can help you.", None
 
     if state.get("booked"):
-        return "👍 Your appointment is already confirmed. If you need anything else, let me know."
+        return (
+            "👍 Your appointment is already confirmed. If you need anything else, let me know.",
+            None,
+        )
 
     if state["step"] == "confirm":
         lower = msg.lower()
         if "yes" in lower:
             state["step"] = "done"
             state["booked"] = True
-            return "🎉 Appointment confirmed successfully! A doctor will contact you soon."
+            return (
+                "🎉 Appointment confirmed successfully! A doctor will contact you soon.",
+                {
+                    "symptoms": state["symptoms"],
+                    "doctor": state["doctor"],
+                    "status": "confirmed",
+                },
+            )
         if "no" in lower:
             state["step"] = "idle"
             state["symptoms"] = ""
             state["doctor"] = ""
-            return "❌ Booking cancelled. You can describe your symptoms again."
-        return "Please reply with 'yes' or 'no' to confirm appointment."
+            return "❌ Booking cancelled. You can describe your symptoms again.", None
+        return "Please reply with 'yes' or 'no' to confirm appointment.", None
 
     if intent in ("symptom", "booking", "unknown"):
         if intent == "unknown" and state["step"] == "idle" and not any(
             c.isalpha() for c in msg
         ):
-            return "Please describe your symptoms so I can assist you."
+            return "Please describe your symptoms so I can assist you.", None
 
         cause = get_cause(msg)
         doctor = recommend_doctor(msg)
@@ -151,19 +168,34 @@ def process(session_id: str, message: str) -> str:
         return (
             f"\n🧠 {cause}"
             f"\n\n🏥 Recommended Doctor: {doctor}"
-            f"\n\n👉 Do you want to book an appointment? (yes/no)\n"
+            f"\n\n👉 Do you want to book an appointment? (yes/no)\n",
+            None,
         )
 
-    return "Please describe your symptoms so I can assist you."
+    return "Please describe your symptoms so I can assist you.", None
 
 
 @app.post("/chat")
 def chat(req: ChatRequest):
     if len(sessions) >= MAX_SESSIONS and req.session_id not in sessions:
         raise HTTPException(status_code=429, detail="Too many active sessions")
-    return {"reply": process(req.session_id, req.message)}
+
+    user_id = req.user_id.strip() or "local-dev"
+    session_id = req.session_id.strip() or "default"
+    save_chat(user_id, session_id, "user", req.message)
+    reply, appointment = process(session_id, req.message)
+    save_chat(user_id, session_id, "ai", reply)
+    if appointment and appointment.get("status") == "confirmed":
+        save_appointment(
+            user_id,
+            symptoms=appointment.get("symptoms") or "",
+            doctor=appointment.get("doctor") or "",
+            status="confirmed",
+        )
+    return {"reply": reply}
 
 
 @app.get("/")
 def root():
-    return {"status": "Healthcare AI running"}
+    status = backend_status()
+    return {"status": "Healthcare AI running", **status}

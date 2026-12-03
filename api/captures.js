@@ -1,4 +1,5 @@
 import { addCapture, listCaptures } from '../lib/db.js'
+import { MAX_CAPTURE_NOTE } from '../lib/defaults.js'
 import { badRequest, json, readJson, requireViewer } from '../lib/http.js'
 
 export async function GET(request) {
@@ -26,10 +27,16 @@ export async function POST(request) {
     return badRequest('reading out of expected range')
   }
 
+  let note = ''
+  if (body.note != null) {
+    if (typeof body.note !== 'string') return badRequest('note must be a string')
+    note = body.note.trim().slice(0, MAX_CAPTURE_NOTE)
+  }
+
   // Demo until a real camera/OCR path exists — always mark source as demo.
   const capture = await addCapture(
     viewer.userId,
-    { systolic, diastolic, source: 'demo' },
+    { systolic, diastolic, source: 'demo', note },
     viewer.stage,
   )
   return json({ capture })
