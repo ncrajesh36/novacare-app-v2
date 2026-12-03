@@ -89,7 +89,8 @@ export default function FindDoctor({ onBooked }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-500">
-        Search by name, specialty, or clinic location — then request an appointment.
+        Search by specialty or country across Central and South America. Doctor names will
+        appear here once the directory is connected from the backend.
       </p>
 
       <label className="flex items-center gap-2 rounded-2xl border border-gray-200 bg-gray-50 px-3 py-2">
@@ -97,7 +98,7 @@ export default function FindDoctor({ onBooked }) {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Doctor, specialty, or concern"
+          placeholder="Specialty or concern"
           className="w-full bg-transparent text-sm outline-none placeholder:text-gray-400"
         />
       </label>
@@ -120,7 +121,7 @@ export default function FindDoctor({ onBooked }) {
           onChange={(e) => setLocation(e.target.value)}
           className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700"
         >
-          <option value="">All locations</option>
+          <option value="">All countries</option>
           {locations.map((l) => (
             <option key={l} value={l}>
               {l}
@@ -139,7 +140,14 @@ export default function FindDoctor({ onBooked }) {
       {loading ? (
         <p className="text-sm text-gray-400">Loading doctors…</p>
       ) : doctors.length === 0 ? (
-        <p className="text-sm text-gray-400">No doctors match these filters.</p>
+        <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center">
+          <Stethoscope size={22} className="mx-auto text-gray-300" />
+          <p className="mt-2 text-sm font-medium text-gray-700">Doctor directory coming soon</p>
+          <p className="mt-1 text-xs text-gray-500">
+            Names will load from the backend. You can still choose a country filter for
+            Guatemala and other Central &amp; South American countries.
+          </p>
+        </div>
       ) : (
         <ul className="space-y-3">
           {doctors.map((doc) => {
