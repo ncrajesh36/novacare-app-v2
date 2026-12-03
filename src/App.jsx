@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Home, Camera, Bell, Sparkles, Wallet as WalletIcon, MessageCircle, Database } from 'lucide-react'
+import { Home, Camera, Bell, Sparkles, Wallet as WalletIcon, MessageCircle, Database, Stethoscope } from 'lucide-react'
 import ReminderList from './ReminderList'
 import AlertList from './AlertList'
 import Capture from './Capture'
 import Wallet from './Wallet'
 import Chat from './Chat'
 import DataBrowser from './DataBrowser'
+import FindDoctor from './FindDoctor'
 import InstallBanner from './InstallBanner'
 import { api } from './apiClient'
 
@@ -117,6 +118,7 @@ function App() {
 
   const patientTabs = [
     { key: 'home', label: 'Home', icon: Home },
+    { key: 'doctors', label: 'Doctors', icon: Stethoscope },
     { key: 'capture', label: 'Capture', icon: Camera },
     { key: 'reminders', label: 'Reminders', icon: Bell },
     { key: 'chat', label: 'Talk', icon: MessageCircle },
@@ -124,6 +126,7 @@ function App() {
   ]
   const sponsorTabs = [
     { key: 'dashboard', label: 'Dashboard', icon: Home },
+    { key: 'doctors', label: 'Doctors', icon: Stethoscope },
     { key: 'alerts', label: 'Alerts', icon: Bell },
     { key: 'wallet', label: 'Wallet', icon: WalletIcon },
     { key: 'data', label: 'Data', icon: Database },
@@ -185,6 +188,12 @@ function App() {
                   <ReminderList reminders={reminders} onToggle={toggleReminder} />
                 </>
               )}
+              {patientTab === 'doctors' && (
+                <>
+                  <h1 className="text-2xl font-bold text-gray-900 mb-4">Find a doctor</h1>
+                  <FindDoctor onBooked={pushAlert} />
+                </>
+              )}
               {patientTab === 'capture' && (
                 <>
                   <h1 className="text-2xl font-bold text-gray-900 mb-4">Capture a reading</h1>
@@ -216,6 +225,12 @@ function App() {
                 <>
                   <h1 className="text-2xl font-bold text-gray-900 mb-4">Caregiver overview</h1>
                   <AlertList alerts={alerts.slice(0, 3)} />
+                </>
+              )}
+              {sponsorTab === 'doctors' && (
+                <>
+                  <h1 className="text-2xl font-bold text-gray-900 mb-4">Find a doctor</h1>
+                  <FindDoctor onBooked={pushAlert} />
                 </>
               )}
               {sponsorTab === 'alerts' && (

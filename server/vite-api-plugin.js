@@ -7,6 +7,7 @@ const ROUTES = {
   '/api/captures': '../api/captures.js',
   '/api/data': '../api/data.js',
   '/api/medications': '../api/medications.js',
+  '/api/doctors': '../api/doctors.js',
 }
 
 async function toWebRequest(req, url) {
