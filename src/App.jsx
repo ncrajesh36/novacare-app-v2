@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Home, Camera, Bell, Sparkles, Wallet as WalletIcon, MessageCircle, Share, Database } from 'lucide-react'
+import { Home, Camera, Bell, Sparkles, Wallet as WalletIcon, MessageCircle, Database } from 'lucide-react'
 import ReminderList from './ReminderList'
 import AlertList from './AlertList'
 import Capture from './Capture'
 import Wallet from './Wallet'
 import Chat from './Chat'
 import DataBrowser from './DataBrowser'
+import InstallBanner from './InstallBanner'
 import { api } from './apiClient'
 
 const FALLBACK_REMINDERS = [
@@ -18,19 +19,28 @@ const FALLBACK_ALERTS = [
   { id: 1, text: 'Patient confirmed: Morning pills', time: '7:04 AM' },
 ]
 
-function isIosSafari() {
-  if (typeof navigator === 'undefined') return false
-  const ua = navigator.userAgent
-  const iOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  const standalone = window.navigator.standalone === true
-  return iOS && !standalone
+function useNativeShell() {
+  const [native, setNative] = useState(false)
+  useEffect(() => {
+    const check = () => {
+      const standalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true
+      const narrow = window.matchMedia('(max-width: 480px)').matches
+      setNative(standalone || narrow)
+    }
+    check()
+    const mq = window.matchMedia('(max-width: 480px)')
+    mq.addEventListener('change', check)
+    return () => mq.removeEventListener('change', check)
+  }, [])
+  return native
 }
 
 function App() {
   const [role, setRole] = useState('patient')
   const [patientTab, setPatientTab] = useState('home')
   const [sponsorTab, setSponsorTab] = useState('dashboard')
-  const [showInstallHint, setShowInstallHint] = useState(false)
   const [reminders, setReminders] = useState(FALLBACK_REMINDERS)
   const [alerts, setAlerts] = useState(FALLBACK_ALERTS)
   const [balance, setBalance] = useState(84.5)
@@ -38,12 +48,7 @@ function App() {
   const [ready, setReady] = useState(false)
   const persistTimer = useRef(null)
   const skipNextPersist = useRef(true)
-
-  useEffect(() => {
-    if (!isIosSafari()) return
-    if (sessionStorage.getItem('novacare-install-hint') === '1') return
-    setShowInstallHint(true)
-  }, [])
+  const nativeShell = useNativeShell()
 
   useEffect(() => {
     let cancelled = false
@@ -90,11 +95,6 @@ function App() {
     return () => clearTimeout(persistTimer.current)
   }, [reminders, alerts, balance, ready])
 
-  const dismissInstallHint = () => {
-    sessionStorage.setItem('novacare-install-hint', '1')
-    setShowInstallHint(false)
-  }
-
   const pushAlert = (text) => {
     setAlerts((prev) => [{ id: Date.now(), text, time: 'just now' }, ...prev].slice(0, 100))
   }
@@ -130,39 +130,34 @@ function App() {
   ]
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center py-8">
-      <div className="w-full max-w-sm h-[700px] bg-white rounded-3xl border border-gray-200 shadow-lg overflow-hidden flex flex-col">
-
+    <div
+      className={
+        nativeShell
+          ? 'min-h-dvh bg-white flex items-stretch justify-center'
+          : 'min-h-screen bg-gray-100 flex items-center justify-center py-8'
+      }
+    >
+      <div
+        className={
+          nativeShell
+            ? 'w-full max-w-lg min-h-dvh bg-white overflow-hidden flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+            : 'w-full max-w-sm h-[700px] bg-white rounded-3xl border border-gray-200 shadow-lg overflow-hidden flex flex-col'
+        }
+      >
         <div className="flex items-center justify-between px-5 pt-3 pb-1 text-xs font-semibold text-gray-900">
-          <span>9:41</span>
+          {!nativeShell && <span>9:41</span>}
           <div className="flex items-center gap-1">
             <Sparkles size={12} />
             <span>NovaCare</span>
           </div>
+          {nativeShell && <span className="text-[10px] font-medium text-teal-700">App</span>}
         </div>
 
         {sampleData && (
           <p className="px-5 pb-1 text-[10px] text-gray-400">Using sample data until Postgres is connected</p>
         )}
 
-        {showInstallHint && (
-          <div className="mx-4 mb-2 rounded-2xl bg-teal-50 border border-teal-100 px-3 py-2 text-xs text-teal-900">
-            <div className="flex items-start gap-2">
-              <Share size={14} className="mt-0.5 shrink-0" />
-              <p className="flex-1 leading-snug">
-                Install on iPhone: tap <span className="font-semibold">Share</span>, then{' '}
-                <span className="font-semibold">Add to Home Screen</span>.
-              </p>
-              <button
-                type="button"
-                onClick={dismissInstallHint}
-                className="font-semibold text-teal-700 shrink-0"
-              >
-                OK
-              </button>
-            </div>
-          </div>
-        )}
+        <InstallBanner />
 
         <div className="px-4 pt-2 pb-3">
           <div className="flex rounded-full bg-gray-100 p-1">
@@ -245,7 +240,7 @@ function App() {
           )}
         </div>
 
-        <div className="flex items-center justify-around px-2 pt-2 pb-6 border-t border-gray-100">
+        <div className={`flex items-center justify-around px-2 pt-2 border-t border-gray-100 ${nativeShell ? 'pb-3' : 'pb-6'}`}>
           {(role === 'patient' ? patientTabs : sponsorTabs).map((t) => {
             const Icon = t.icon
             const active = role === 'patient' ? patientTab === t.key : sponsorTab === t.key
