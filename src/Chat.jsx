@@ -12,7 +12,7 @@ function Chat() {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const history = await loadChatHistory('rosa')
+      const history = await loadChatHistory('patient')
       if (!cancelled && history?.length) setMessages(history)
     })()
     return () => {
@@ -29,7 +29,7 @@ function Chat() {
     setLoading(true)
 
     try {
-      const reply = await askChat(userText, 'rosa')
+      const reply = await askChat(userText, 'patient')
       setMessages((prev) => [...prev, { from: 'ai', text: reply }])
     } catch {
       setMessages((prev) => [

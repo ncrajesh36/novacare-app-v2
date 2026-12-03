@@ -96,7 +96,7 @@ export function processLocalChat(sessionId, message) {
   )
 }
 
-export async function askChat(message, sessionId = 'rosa') {
+export async function askChat(message, sessionId = 'patient') {
   try {
     const data = await api('/api/chat', {
       method: 'POST',
@@ -109,7 +109,7 @@ export async function askChat(message, sessionId = 'rosa') {
   return processLocalChat(sessionId, message)
 }
 
-export async function loadChatHistory(sessionId = 'rosa') {
+export async function loadChatHistory(sessionId = 'patient') {
   try {
     const data = await api(`/api/chat?session_id=${encodeURIComponent(sessionId)}`)
     if (Array.isArray(data.messages) && data.messages.length) {

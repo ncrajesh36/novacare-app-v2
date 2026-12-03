@@ -7,7 +7,7 @@ export async function GET(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
   const url = new URL(request.url)
-  const sessionId = (url.searchParams.get('session_id') || 'rosa').slice(0, 64)
+  const sessionId = (url.searchParams.get('session_id') || 'patient').slice(0, 64)
   const messages = await listChat(viewer.userId, sessionId, viewer.stage)
   return json({ messages, sampleData: messages.length === 0 })
 }
@@ -25,7 +25,7 @@ export async function POST(request) {
   if (message.length > MAX_MESSAGE_LENGTH) {
     return badRequest(`message too long (max ${MAX_MESSAGE_LENGTH})`)
   }
-  const sessionId = String(body.session_id || 'rosa').slice(0, 64)
+  const sessionId = String(body.session_id || 'patient').slice(0, 64)
 
   await appendChat(viewer.userId, sessionId, 'user', message, viewer.stage)
   const result = processChat(`${viewer.stage}:${viewer.userId}:${sessionId}`, message)

@@ -1,7 +1,7 @@
 {
   "name": "NovaCare",
   "short_name": "NovaCare",
-  "description": "Care reminders, readings, and talk for Rosa and Carlos",
+  "description": "Care reminders, readings, and talk for patients and caregivers",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f3f4f6",

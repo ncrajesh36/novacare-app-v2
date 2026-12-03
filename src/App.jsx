@@ -15,7 +15,7 @@ const FALLBACK_REMINDERS = [
 ]
 
 const FALLBACK_ALERTS = [
-  { id: 1, text: 'Rosa confirmed: Morning pills', time: '7:04 AM' },
+  { id: 1, text: 'Patient confirmed: Morning pills', time: '7:04 AM' },
 ]
 
 function isIosSafari() {
@@ -104,7 +104,7 @@ function App() {
       const reminder = prev.find((r) => r.id === id)
       const next = prev.map((r) => (r.id === id ? { ...r, done: !r.done } : r))
       if (reminder && !reminder.done) {
-        queueMicrotask(() => pushAlert(`Rosa confirmed: ${reminder.label}`))
+        queueMicrotask(() => pushAlert(`Patient confirmed: ${reminder.label}`))
       }
       return next
     })
@@ -170,13 +170,13 @@ function App() {
               onClick={() => setRole('patient')}
               className={`flex-1 py-2 rounded-full text-sm font-semibold ${role === 'patient' ? 'bg-amber-500 text-white' : 'text-gray-500'}`}
             >
-              Rosa
+              Patient
             </button>
             <button
               onClick={() => setRole('sponsor')}
               className={`flex-1 py-2 rounded-full text-sm font-semibold ${role === 'sponsor' ? 'bg-blue-500 text-white' : 'text-gray-500'}`}
             >
-              Carlos
+              Caregiver
             </button>
           </div>
         </div>
@@ -219,7 +219,7 @@ function App() {
             <>
               {sponsorTab === 'dashboard' && (
                 <>
-                  <h1 className="text-2xl font-bold text-gray-900 mb-4">Hi, Carlos</h1>
+                  <h1 className="text-2xl font-bold text-gray-900 mb-4">Caregiver overview</h1>
                   <AlertList alerts={alerts.slice(0, 3)} />
                 </>
               )}

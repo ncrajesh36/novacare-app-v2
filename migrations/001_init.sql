@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS app_state (
 CREATE TABLE IF NOT EXISTS chat_messages (
   id BIGSERIAL PRIMARY KEY,
   user_id TEXT NOT NULL,
-  session_id TEXT NOT NULL DEFAULT 'rosa',
+  session_id TEXT NOT NULL DEFAULT 'patient',
   role TEXT NOT NULL CHECK (role IN ('user', 'ai')),
   text TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
