@@ -113,83 +113,175 @@ def get_cause(msg: str) -> str:
     return "Symptoms noted."
 
 
-def recommend_doctor(msg: str) -> str:
+COUNTRIES = [
+    "Guatemala",
+    "Belize",
+    "El Salvador",
+    "Honduras",
+    "Nicaragua",
+    "Costa Rica",
+    "Panama",
+    "Colombia",
+    "Venezuela",
+    "Ecuador",
+    "Peru",
+    "Bolivia",
+    "Brazil",
+    "Paraguay",
+    "Chile",
+    "Argentina",
+    "Uruguay",
+]
+
+
+def specialties_for_symptoms(msg: str) -> list[str]:
     m = msg.lower()
-    if any(word in m for word in ("fever", "cold", "flu")):
-        return "General Physician"
-    if any(word in m for word in ("headache", "migraine")):
-        return "Neurologist"
-    if any(word in m for word in ("stomach", "diarrhea")):
-        return "Gastroenterologist"
+    scored: dict[str, int] = {"General Physician": 1}
+    if any(word in m for word in ("fever", "cold", "flu", "sick", "dizzy", "nausea")):
+        scored["General Physician"] = scored.get("General Physician", 0) + 3
+    if any(word in m for word in ("headache", "migraine", "dizzy")):
+        scored["Neurology"] = scored.get("Neurology", 0) + 4
+    if any(word in m for word in ("stomach", "diarrhea", "nausea")):
+        scored["Gastroenterology"] = scored.get("Gastroenterology", 0) + 4
     if any(word in m for word in ("skin", "rash")):
-        return "Dermatologist"
-    if any(word in m for word in ("chest", "breath")):
-        return "Cardiologist / Pulmonologist"
-    return "General Physician"
+        scored["Dermatology"] = scored.get("Dermatology", 0) + 4
+    if any(word in m for word in ("chest", "heart")):
+        scored["Cardiology"] = scored.get("Cardiology", 0) + 4
+    if any(word in m for word in ("breath", "cough", "lung")):
+        scored["Pulmonology"] = scored.get("Pulmonology", 0) + 4
+    if any(word in m for word in ("bone", "joint", "knee", "back", "ortho")):
+        scored["Orthopedics"] = scored.get("Orthopedics", 0) + 4
+    ranked = sorted(scored.items(), key=lambda item: (-item[1], item[0]))
+    return [name for name, _ in ranked[:4]]
+
+
+def blank_state() -> dict:
+    return {
+        "step": "idle",
+        "symptoms": "",
+        "specialty_options": [],
+        "specialty": "",
+        "doctor_label": "",
+        "country": "",
+        "booked": False,
+    }
 
 
 def process(session_id: str, message: str) -> tuple[str, dict | None]:
     prune_sessions()
-    state = sessions.setdefault(
-        session_id,
-        {
-            "step": "idle",
-            "symptoms": "",
-            "doctor": "",
-            "booked": False,
-        },
-    )
+    state = sessions.setdefault(session_id, blank_state())
     msg = message.strip()
+    lower = msg.lower()
     intent = detect_intent(msg)
 
     if intent == "thanks":
         return "😊 You're welcome! Take care and stay healthy.", None
 
-    if intent == "greeting":
-        state["step"] = "idle"
+    if intent == "greeting" or lower in ("cancel", "restart"):
+        sessions[session_id] = blank_state()
         return "👋 Hello! Please describe your symptoms so I can help you.", None
 
     if state.get("booked"):
         return (
-            "👍 Your appointment is already confirmed. If you need anything else, let me know.",
+            "👍 Your appointment request is already saved. Describe new symptoms if you need another specialty.",
+            None,
+        )
+
+    if state["step"] == "select_specialty":
+        options = state.get("specialty_options") or []
+        choice = None
+        if msg.isdigit():
+            idx = int(msg) - 1
+            if 0 <= idx < len(options):
+                choice = options[idx]
+        else:
+            for specialty in options:
+                if lower == specialty.lower() or specialty.lower() in lower:
+                    choice = specialty
+                    break
+        if not choice:
+            listing = "\n".join(f"{i}. {name}" for i, name in enumerate(options, start=1))
+            return f"Please choose a specialty from the list:\n{listing}", None
+        state["specialty"] = choice
+        state["step"] = "select_country"
+        return (
+            f"🩺 Specialty: {choice}\n\n"
+            "Named doctors are not loaded from the backend yet.\n"
+            "Choose a country for your appointment request (for example Guatemala, Colombia, Peru).\n\n"
+            "👉 Type a country name, or cancel.",
+            None,
+        )
+
+    if state["step"] == "select_country":
+        if lower == "cancel":
+            sessions[session_id] = blank_state()
+            return "❌ Booking cancelled. Describe your symptoms when you are ready.", None
+        country = next(
+            (c for c in COUNTRIES if lower == c.lower() or c.lower() in lower),
+            None,
+        )
+        if not country:
+            return (
+                "Please type a Central or South American country "
+                "(for example Guatemala, Honduras, Colombia, Brazil), or cancel.",
+                None,
+            )
+        state["country"] = country
+        state["doctor_label"] = f"{state['specialty']} specialist · {country}"
+        state["step"] = "confirm"
+        return (
+            "📋 Request summary\n"
+            f"Symptoms: {state['symptoms']}\n"
+            f"Specialty: {state['specialty']}\n"
+            f"Country: {country}\n\n"
+            "Named doctors will be assigned once the directory is connected.\n\n"
+            "👉 Reply yes to submit this appointment request, or no to cancel.",
             None,
         )
 
     if state["step"] == "confirm":
-        lower = msg.lower()
         if "yes" in lower:
             state["step"] = "done"
             state["booked"] = True
             return (
-                "🎉 Appointment confirmed successfully! A doctor will contact you soon.",
+                "📨 Appointment request submitted. A care coordinator will match a specialty "
+                "doctor and follow up — this is not a confirmed clinic slot yet.",
                 {
                     "symptoms": state["symptoms"],
-                    "doctor": state["doctor"],
-                    "status": "confirmed",
+                    "doctor": state.get("doctor_label")
+                    or f"{state.get('specialty')} · {state.get('country')}",
+                    "status": "requested",
                 },
             )
         if "no" in lower:
-            state["step"] = "idle"
-            state["symptoms"] = ""
-            state["doctor"] = ""
+            sessions[session_id] = blank_state()
             return "❌ Booking cancelled. You can describe your symptoms again.", None
-        return "Please reply with 'yes' or 'no' to confirm appointment.", None
+        return "Please reply with 'yes' or 'no' to submit the appointment request.", None
 
     if intent in ("symptom", "booking", "unknown"):
         if intent == "unknown" and state["step"] == "idle" and not any(
             c.isalpha() for c in msg
         ):
             return "Please describe your symptoms so I can assist you.", None
+        if intent == "booking" and not state.get("symptoms"):
+            return (
+                "Please describe your symptoms first, then I will show matching specialty doctors to choose from.",
+                None,
+            )
 
-        cause = get_cause(msg)
-        doctor = recommend_doctor(msg)
+        options = specialties_for_symptoms(msg)
         state["symptoms"] = msg
-        state["doctor"] = doctor
-        state["step"] = "confirm"
+        state["specialty_options"] = options
+        state["specialty"] = ""
+        state["doctor_label"] = ""
+        state["country"] = ""
+        state["step"] = "select_specialty"
+        listing = "\n".join(f"{i}. {name}" for i, name in enumerate(options, start=1))
         return (
-            f"\n🧠 {cause}"
-            f"\n\n🏥 Recommended Doctor: {doctor}"
-            f"\n\n👉 Do you want to book an appointment? (yes/no)\n",
+            f"\n🧠 {get_cause(msg)}\n\n"
+            "Based on those symptoms, choose a specialty doctor type:\n"
+            f"{listing}\n\n"
+            "👉 Reply with a number or specialty name to continue.",
             None,
         )
 
@@ -211,12 +303,12 @@ def chat(req: ChatRequest, authorization: str | None = Header(default=None)):
     save_chat(user_id, session_id, "user", req.message)
     reply, appointment = process(session_id, req.message)
     save_chat(user_id, session_id, "ai", reply)
-    if appointment and appointment.get("status") == "confirmed":
+    if appointment and appointment.get("status") in ("requested", "confirmed"):
         save_appointment(
             user_id,
             symptoms=appointment.get("symptoms") or "",
             doctor=appointment.get("doctor") or "",
-            status="confirmed",
+            status=appointment.get("status") or "requested",
         )
     return {"reply": reply}
 

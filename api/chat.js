@@ -42,7 +42,7 @@ export async function POST(request) {
     const result = processChat(`${viewer.stage}:${viewer.userId}:${sessionId}`, message)
     const ai = await appendChat(viewer.userId, sessionId, 'ai', result.reply, viewer.stage)
 
-    if (result.appointment?.status === 'confirmed') {
+    if (result.appointment?.status === 'requested' || result.appointment?.status === 'confirmed') {
       await addAppointment(viewer.userId, result.appointment, viewer.stage)
     }
 
