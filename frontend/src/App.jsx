@@ -6,7 +6,7 @@ import {
   Sparkles,
   Wallet as WalletIcon,
   MessageCircle,
-  Database,
+  HeartPulse,
   Stethoscope,
   Package,
   BadgeCheck,
@@ -16,7 +16,7 @@ import AlertList from './AlertList'
 import Capture from './Capture'
 import Wallet from './Wallet'
 import Chat from './Chat'
-import DataBrowser from './DataBrowser'
+import CareSuite from './CareSuite'
 import FindDoctor from './FindDoctor'
 import InstallBanner from './InstallBanner'
 import SponsorDashboard from './SponsorDashboard'
@@ -141,9 +141,9 @@ function App() {
     { key: 'home', label: 'Home', icon: Home },
     { key: 'capture', label: 'Capture', icon: Camera },
     { key: 'doctors', label: 'Doctors', icon: Stethoscope },
+    { key: 'care', label: 'Care', icon: HeartPulse },
     { key: 'reminders', label: 'Reminders', icon: Bell },
     { key: 'chat', label: 'Talk', icon: MessageCircle },
-    { key: 'data', label: 'Data', icon: Database },
   ]
   const sponsorTabs = [
     { key: 'dashboard', label: 'Home', icon: Home },
@@ -151,7 +151,6 @@ function App() {
     { key: 'wallet', label: 'Tokens', icon: WalletIcon },
     { key: 'pharmacy', label: 'Pharmacy', icon: Package },
     { key: 'plans', label: 'Plans', icon: BadgeCheck },
-    { key: 'data', label: 'Data', icon: Database },
   ]
 
   return (
@@ -240,16 +239,19 @@ function App() {
                   <ReminderList reminders={reminders} onToggle={toggleReminder} />
                 </>
               )}
+              {patientTab === 'care' && (
+                <>
+                  <h1 className="text-2xl font-bold text-gray-900 mb-1">Care suite</h1>
+                  <p className="text-sm text-gray-500 mb-4">
+                    Telehealth, psychology y laboratorios — piloto GT / SV.
+                  </p>
+                  <CareSuite role="patient" />
+                </>
+              )}
               {patientTab === 'chat' && (
                 <>
                   <h1 className="text-2xl font-bold text-gray-900 mb-4">Talk to us</h1>
                   <Chat />
-                </>
-              )}
-              {patientTab === 'data' && (
-                <>
-                  <h1 className="text-2xl font-bold text-gray-900 mb-4">Stored data</h1>
-                  <DataBrowser />
                 </>
               )}
             </>
@@ -286,12 +288,6 @@ function App() {
                 <>
                   <h1 className="text-2xl font-bold text-gray-900 mb-4">Membership</h1>
                   <Membership />
-                </>
-              )}
-              {sponsorTab === 'data' && (
-                <>
-                  <h1 className="text-2xl font-bold text-gray-900 mb-4">Stored data</h1>
-                  <DataBrowser />
                 </>
               )}
             </>

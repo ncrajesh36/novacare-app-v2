@@ -13,6 +13,12 @@ const ROUTES = {
   '/api/parse': '../api/parse.js',
   '/api/tokens': '../api/tokens.js',
   '/api/pharmacy': '../api/pharmacy.js',
+  '/api/compliance': '../api/compliance.js',
+  '/api/membership': '../api/membership.js',
+  '/api/telehealth': '../api/telehealth.js',
+  '/api/psychology': '../api/psychology.js',
+  '/api/concierge': '../api/concierge.js',
+  '/api/labs': '../api/labs.js',
 }
 
 async function toWebRequest(req, url) {

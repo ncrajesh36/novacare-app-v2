@@ -24,7 +24,8 @@ export default function SponsorDashboard({ reminders = [], alerts = [] }) {
     load()
   }, [reminders, alerts])
 
-  const linked = overview?.patients?.[0]
+  const patients = overview?.patients || []
+  const linked = patients[0]
   const total = linked ? linked.total : reminders.length
   const done = linked ? linked.done : reminders.filter((r) => r.done).length
   const missed = linked ? linked.missed : Math.max(0, total - done)
@@ -39,8 +40,8 @@ export default function SponsorDashboard({ reminders = [], alerts = [] }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-500">
-        Overseas sponsor view of the patient binomial — link a family member, then track adherence
-        and escalations for Guatemala &amp; El Salvador pilots.
+        Vista del patrocinador / overseas sponsor — link family beneficiaries (Family Core up to
+        3), then track adherence for Guatemala &amp; El Salvador pilots.
       </p>
 
       <BinomialLink role="sponsor" />
@@ -54,8 +55,22 @@ export default function SponsorDashboard({ reminders = [], alerts = [] }) {
       {!linked && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
           No active patient link yet. Create an invite code above. For a same-device demo, switch to
-          Patient and join that code.
+          Patient and join that code. Family Core allows up to 3 beneficiaries.
         </p>
+      )}
+
+      {patients.length > 1 && (
+        <div className="rounded-2xl border border-blue-100 bg-blue-50 px-3 py-2 space-y-1">
+          <p className="text-xs font-semibold text-blue-900">
+            Family Core beneficiaries ({patients.length})
+          </p>
+          {patients.map((p, idx) => (
+            <p key={p.patientUserId || idx} className="text-[11px] text-blue-800">
+              Beneficiary {idx + 1}: {p.adherence}% adherence · {p.done}/{p.total} confirmed
+              {p.selfLink ? ' · same-account demo' : ''}
+            </p>
+          ))}
+        </div>
       )}
 
       {linked?.selfLink ? (

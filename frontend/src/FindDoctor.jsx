@@ -89,8 +89,8 @@ export default function FindDoctor({ onBooked }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-500">
-        Search by specialty or country across Central and South America. Doctor names will
-        appear here once the directory is connected from the backend.
+        Pilot directory for Guatemala &amp; El Salvador — busca por especialidad o país.
+        Wider CA/SA filters stay available as partner feeds connect.
       </p>
 
       <label className="flex items-center gap-2 rounded-2xl border border-gray-200 bg-gray-50 px-3 py-2">
@@ -142,10 +142,9 @@ export default function FindDoctor({ onBooked }) {
       ) : doctors.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center">
           <Stethoscope size={22} className="mx-auto text-gray-300" />
-          <p className="mt-2 text-sm font-medium text-gray-700">Doctor directory coming soon</p>
+          <p className="mt-2 text-sm font-medium text-gray-700">No doctors in this filter</p>
           <p className="mt-1 text-xs text-gray-500">
-            Names will load from the backend. You can still choose a country filter for
-            Guatemala and other Central &amp; South American countries.
+            Try Guatemala or El Salvador — the Phase 1 pilot catalog is seeded there.
           </p>
         </div>
       ) : (

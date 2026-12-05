@@ -47,11 +47,27 @@ export default function Pharmacy({ tokens = 0, onBalance }) {
     }
   }
 
+  const advance = async (orderId) => {
+    setBusy(true)
+    setError('')
+    try {
+      await api('/api/pharmacy', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'advance', orderId }),
+      })
+      await refresh()
+    } catch (err) {
+      setError(err?.message || 'Could not advance order')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-500">
-        Embedded pharmacy channel — spend HealthTokens to request home delivery from allied
-        partners in Guatemala and El Salvador.
+        Embedded pharmacy channel — spend HealthTokens, then advance fulfillment until delivery
+        logs into patient adherence / sponsor escalations.
       </p>
 
       <div className="rounded-2xl bg-teal-50 border border-teal-100 px-4 py-3 text-sm text-teal-900">
@@ -84,7 +100,7 @@ export default function Pharmacy({ tokens = 0, onBalance }) {
       {error && <p className="text-xs text-red-600">{error}</p>}
       {busy && (
         <p className="flex items-center gap-1 text-xs text-gray-400">
-          <Loader2 size={12} className="animate-spin" /> Routing to pharmacy…
+          <Loader2 size={12} className="animate-spin" /> Updating pharmacy…
         </p>
       )}
 
@@ -92,22 +108,39 @@ export default function Pharmacy({ tokens = 0, onBalance }) {
         <div>
           <h2 className="text-sm font-semibold text-gray-800 mb-2">Orders</h2>
           <ul className="space-y-2">
-            {orders.slice(0, 6).map((o) => (
-              <li
-                key={o.id}
-                className="rounded-2xl border border-gray-200 px-3 py-3 flex items-start gap-3"
-              >
-                <Truck size={16} className="mt-0.5 text-teal-700 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-gray-900">
-                    {o.medication}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {o.country} · {o.status} · {Number(o.tokens_cost ?? o.tokensCost ?? 0)} tokens
-                  </p>
-                </div>
-              </li>
-            ))}
+            {orders.slice(0, 8).map((o) => {
+              const status = o.status
+              const canAdvance = ['requested', 'funded', 'shipped'].includes(status)
+              return (
+                <li
+                  key={o.id}
+                  className="rounded-2xl border border-gray-200 px-3 py-3 flex items-start gap-3"
+                >
+                  <Truck size={16} className="mt-0.5 text-teal-700 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-gray-900">{o.medication}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {o.country} · {status} · {Number(o.tokens_cost ?? o.tokensCost ?? 0)} tokens
+                    </p>
+                    {status === 'delivered' ? (
+                      <p className="text-[11px] text-emerald-700 mt-1">
+                        Logged to adherence / sponsor feed
+                      </p>
+                    ) : null}
+                    {canAdvance ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => advance(o.id)}
+                        className="mt-2 text-xs font-semibold text-teal-700"
+                      >
+                        Advance fulfillment →
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { createPharmacyOrder, listPharmacyOrders } from '../lib/db.js'
+import { advancePharmacyOrder, createPharmacyOrder, listPharmacyOrders } from '../lib/db.js'
 import {
   badRequest,
   enforceWriteRateLimit,
@@ -28,6 +28,10 @@ export async function POST(request) {
   }
 
   try {
+    if (body?.action === 'advance') {
+      const order = await advancePharmacyOrder(viewer.userId, Number(body.orderId), viewer.stage)
+      return json({ order })
+    }
     const order = await createPharmacyOrder(
       viewer.userId,
       {
