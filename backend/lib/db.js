@@ -14,9 +14,11 @@ import {
   MAX_CHAT_STORED,
   MAX_MEDICATIONS,
   MAX_REMINDERS,
+  MAX_PHARMACY_ORDERS,
   MAX_REMITTANCES,
   MAX_REMITTANCE_USD,
   MEMBERSHIP_TIERS,
+  PHARMACY_CATALOG,
   REMITTANCE_KYC_THRESHOLD_USD,
 } from './defaults.js'
 
@@ -928,41 +930,42 @@ export async function listTokenLedger(userId, stage = 'production', limit = 20) 
   return rows
 }
 
-export async function createPharmacyOrder(
-  userId,
-  { medication, country = 'Guatemala', tokensCost = 25, note = '' },
-  stage = 'production',
-) {
+export async function createPharmacyOrder(userId, { medication, note = '' }, stage = 'production') {
   const med = String(medication || '').trim().slice(0, 120)
-  if (!med) throw new Error('medication required')
-  const cost = Number(tokensCost)
-  if (!Number.isFinite(cost) || cost < 0) throw new Error('invalid token cost')
+  const catalog = PHARMACY_CATALOG[med]
+  if (!catalog) throw new Error('medication not in pharmacy catalog')
+  const cost = Number(catalog.tokensCost)
+  const country = catalog.country
+  if (!Number.isFinite(cost) || cost <= 0) throw new Error('invalid catalog price')
+
+  const existing = await listPharmacyOrders(userId, stage, MAX_PHARMACY_ORDERS + 1)
+  if (existing.length >= MAX_PHARMACY_ORDERS) {
+    throw new LimitExceededError(`too many pharmacy orders (max ${MAX_PHARMACY_ORDERS})`)
+  }
 
   const state = await getState(userId, stage)
   const balance = Number(state.balance || 0)
   if (balance < cost) throw new Error('insufficient HealthTokens')
 
-  const status = cost > 0 ? 'funded' : 'requested'
+  const status = 'funded'
 
   return withTransaction(async (client) => {
     if (!client) {
       await saveState(userId, { balance: balance - cost }, stage)
-      if (cost > 0) {
-        memory.tokenLedger.unshift({
-          id: nextMemoryId(),
-          userId,
-          direction: 'debit',
-          amount: cost,
-          reason: `pharmacy:${med}`,
-          createdAt: new Date().toISOString(),
-          stage,
-        })
-      }
+      memory.tokenLedger.unshift({
+        id: nextMemoryId(),
+        userId,
+        direction: 'debit',
+        amount: cost,
+        reason: `pharmacy:${med}`,
+        createdAt: new Date().toISOString(),
+        stage,
+      })
       const row = {
         id: nextMemoryId(),
         userId,
         medication: med,
-        country: String(country).slice(0, 64),
+        country,
         tokensCost: cost,
         status,
         note: String(note || '').slice(0, 240),
@@ -973,24 +976,21 @@ export async function createPharmacyOrder(
       return row
     }
 
-    // Re-read balance inside the transaction to avoid races.
     const live = await getState(userId, stage, client)
     const liveBalance = Number(live.balance || 0)
     if (liveBalance < cost) throw new Error('insufficient HealthTokens')
 
-    if (cost > 0) {
-      await client.query(
-        `INSERT INTO token_ledger (user_id, direction, amount, reason)
-         VALUES ($1, 'debit', $2, $3)`,
-        [userId, cost, `pharmacy:${med}`],
-      )
-      await saveState(userId, { balance: liveBalance - cost }, stage, client)
-    }
+    await client.query(
+      `INSERT INTO token_ledger (user_id, direction, amount, reason)
+       VALUES ($1, 'debit', $2, $3)`,
+      [userId, cost, `pharmacy:${med}`],
+    )
+    await saveState(userId, { balance: liveBalance - cost }, stage, client)
     const { rows } = await client.query(
       `INSERT INTO pharmacy_orders (user_id, medication, country, tokens_cost, status, note)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, user_id, medication, country, tokens_cost, status, note, created_at`,
-      [userId, med, String(country).slice(0, 64), cost, status, String(note || '').slice(0, 240)],
+      [userId, med, country, cost, status, String(note || '').slice(0, 240)],
     )
     return rows[0]
   })
@@ -1516,7 +1516,8 @@ export async function getComplianceBundle(userId, stage = 'production') {
   }
 }
 
-const REMIT_FLOW = ['initiated', 'compliance_check', 'funded', 'settled']
+// Client-driven flow never reaches a token-minting settle — payment provider required.
+const REMIT_FLOW = ['awaiting_payment', 'compliance_hold', 'queued_for_provider']
 const REMIT_CORRIDORS = new Set(['US→GT', 'US→SV', 'CA→GT', 'CA→SV'])
 
 function mapRemittance(row) {
@@ -1569,10 +1570,10 @@ export async function createRemittance(
     usdAmount: Math.round(usd * 100) / 100,
     tokenAmount: Math.round(usd * 100) / 100,
     corridor: path,
-    // Pending KYC can open a transfer but cannot advance until cleared.
-    status: kycCleared || !kycRequired ? 'compliance_check' : 'initiated',
+    // Always start awaiting real payment — never mint tokens from this path.
+    status: 'awaiting_payment',
     kycRequired,
-    kycCleared,
+    kycCleared: Boolean(kycCleared),
     note: String(note || '').slice(0, 240),
   }
 
@@ -1620,27 +1621,31 @@ export async function advanceRemittance(userId, transferId, stage = 'production'
     )
     if (!row) throw new Error('remittance not found')
     const mapped = mapRemittance(row)
-    const idx = REMIT_FLOW.indexOf(mapped.status)
-    if (idx < 0 || idx >= REMIT_FLOW.length - 1) throw new Error('remittance cannot advance')
-    if (mapped.kycRequired && !mapped.kycCleared && mapped.status === 'initiated') {
+    // Map legacy statuses into the non-minting client flow.
+    let status = mapped.status
+    if (status === 'initiated' || status === 'compliance_check' || status === 'funded') {
+      status = 'awaiting_payment'
+      row.status = status
+    }
+    if (status === 'settled') throw new Error('transfer already settled by payment provider')
+    const idx = REMIT_FLOW.indexOf(status)
+    if (idx < 0 || idx >= REMIT_FLOW.length - 1) {
+      throw new Error('remittance cannot advance further without a payment provider')
+    }
+    if (mapped.kycRequired && !mapped.kycCleared && status === 'awaiting_payment') {
       const compliance = await getCompliance(userId, stage)
       const cleared =
         compliance.kycStatus === 'verified' &&
         compliance.amlStatus === 'cleared' &&
         Boolean(compliance.fincenReady)
-      if (!cleared) throw new Error('Complete KYC/AML before advancing this transfer')
+      if (!cleared) {
+        throw new Error('Complete KYC/AML before moving this transfer to compliance hold')
+      }
       row.kycCleared = true
     }
+    // Never credit tokens here — settlement requires a licensed payment webhook.
     row.status = REMIT_FLOW[idx + 1]
     row.updatedAt = new Date().toISOString()
-    if (row.status === 'settled') {
-      await creditTokens(
-        userId,
-        row.tokenAmount,
-        `remittance:${row.corridor}:${row.id}`,
-        stage,
-      )
-    }
     await writeAudit(userId, 'remittance.advance', `${row.id}:${row.status}`, stage)
     return mapRemittance(row)
   }
@@ -1651,17 +1656,26 @@ export async function advanceRemittance(userId, transferId, stage = 'production'
   ])
   if (!cur.rows.length) throw new Error('remittance not found')
   row = cur.rows[0]
-  const idx = REMIT_FLOW.indexOf(row.status)
-  if (idx < 0 || idx >= REMIT_FLOW.length - 1) throw new Error('remittance cannot advance')
+  let status = row.status
+  if (status === 'initiated' || status === 'compliance_check' || status === 'funded') {
+    status = 'awaiting_payment'
+  }
+  if (status === 'settled') throw new Error('transfer already settled by payment provider')
+  const idx = REMIT_FLOW.indexOf(status)
+  if (idx < 0 || idx >= REMIT_FLOW.length - 1) {
+    throw new Error('remittance cannot advance further without a payment provider')
+  }
 
   let kycCleared = Boolean(row.kyc_cleared)
-  if (row.kyc_required && !kycCleared && row.status === 'initiated') {
+  if (row.kyc_required && !kycCleared && status === 'awaiting_payment') {
     const compliance = await getCompliance(userId, stage)
     kycCleared =
       compliance.kycStatus === 'verified' &&
       compliance.amlStatus === 'cleared' &&
       Boolean(compliance.fincenReady)
-    if (!kycCleared) throw new Error('Complete KYC/AML before advancing this transfer')
+    if (!kycCleared) {
+      throw new Error('Complete KYC/AML before moving this transfer to compliance hold')
+    }
   }
 
   const next = REMIT_FLOW[idx + 1]
@@ -1672,17 +1686,8 @@ export async function advanceRemittance(userId, transferId, stage = 'production'
      RETURNING *`,
     [next, kycCleared || Boolean(row.kyc_cleared), transferId, userId],
   )
-  const updated = rows[0]
-  if (updated.status === 'settled') {
-    await creditTokens(
-      userId,
-      Number(updated.token_amount),
-      `remittance:${updated.corridor}:${updated.id}`,
-      stage,
-    )
-  }
-  await writeAudit(userId, 'remittance.advance', `${updated.id}:${updated.status}`, stage)
-  return mapRemittance(updated)
+  await writeAudit(userId, 'remittance.advance', `${rows[0].id}:${rows[0].status}`, stage)
+  return mapRemittance(rows[0])
 }
 
 export async function listRemittances(userId, stage = 'production', limit = 20) {

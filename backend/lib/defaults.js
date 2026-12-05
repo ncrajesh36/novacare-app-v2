@@ -37,11 +37,21 @@ export const WRITE_RATE_WINDOW_MS = 60_000
 export const MAX_REMITTANCES = 40
 export const REMITTANCE_KYC_THRESHOLD_USD = 100
 export const MAX_REMITTANCE_USD = 2000
+export const MAX_PHARMACY_ORDERS = 20
+
+/** Server-side pharmacy catalog — client cannot set price. */
+export const PHARMACY_CATALOG = {
+  'Losartan 50mg': { country: 'Guatemala', tokensCost: 25 },
+  'Metformin 500mg': { country: 'El Salvador', tokensCost: 20 },
+  'Amlodipine 5mg': { country: 'Guatemala', tokensCost: 18 },
+}
+
+export const PAID_MEMBERSHIP_TIERS = new Set(['core', 'total', 'family'])
 
 export const MEMBERSHIP_TIERS = {
-  essential: { maxBeneficiaries: 1, esim: false, telehealth: false, psychology: false, concierge: false },
-  core: { maxBeneficiaries: 1, esim: true, telehealth: false, psychology: false, concierge: false },
-  total: { maxBeneficiaries: 1, esim: true, telehealth: true, psychology: true, concierge: false },
-  family: { maxBeneficiaries: 3, esim: true, telehealth: true, psychology: true, concierge: true },
+  essential: { maxBeneficiaries: 1, esim: false, telehealth: false, psychology: false, concierge: false, paid: false },
+  core: { maxBeneficiaries: 1, esim: true, telehealth: false, psychology: false, concierge: false, paid: true },
+  total: { maxBeneficiaries: 1, esim: true, telehealth: true, psychology: true, concierge: false, paid: true },
+  family: { maxBeneficiaries: 3, esim: true, telehealth: true, psychology: true, concierge: true, paid: true },
 }
 

@@ -9,6 +9,12 @@ const CORRIDORS = [
   { id: 'CA→SV', label: 'Canada → El Salvador' },
 ]
 
+const ADVANCEABLE = new Set(['awaiting_payment', 'compliance_hold', 'initiated', 'compliance_check', 'funded'])
+
+function statusLabel(status) {
+  return String(status || '').replaceAll('_', ' ')
+}
+
 function Wallet({ balance, onTopup }) {
   const [showPicker, setShowPicker] = useState(false)
   const [amount, setAmount] = useState(50)
@@ -68,10 +74,7 @@ function Wallet({ balance, onTopup }) {
       )
       if (typeof data.balance === 'number') {
         setTokens(data.tokens ?? Math.round(data.balance))
-        onTopup?.(0, data.balance, { silent: data.transfer.status !== 'settled' })
-        if (data.transfer.status === 'settled') {
-          onTopup?.(Number(data.transfer.tokenAmount || 0), data.balance)
-        }
+        onTopup?.(0, data.balance, { silent: true })
       }
       await refresh()
     } catch (err) {
@@ -84,8 +87,8 @@ function Wallet({ balance, onTopup }) {
   return (
     <div className="max-w-sm space-y-3">
       <p className="text-sm text-gray-500">
-        Q1 remittance rails scaffold: sponsors send USD through a compliance-checked corridor;
-        HealthTokens settle for GT / SV pharmacy — not a licensed money transmitter yet.
+        Remittance rails track USD corridors and KYC/AML — HealthTokens are only credited after a
+        licensed payment provider settles. This app never mints tokens from a client settle action.
       </p>
 
       <div className="p-5 rounded-2xl bg-teal-900 text-white">
@@ -93,7 +96,9 @@ function Wallet({ balance, onTopup }) {
           <Coins size={12} /> HealthTokens
         </p>
         <p className="text-3xl font-bold mt-1">{Number(tokens).toLocaleString()}</p>
-        <p className="text-xs text-teal-200 mt-2">Settled remittances credit this ledger</p>
+        <p className="text-xs text-teal-200 mt-2">
+          Balance updates only from verified settlement — not from advancing the rail
+        </p>
       </div>
 
       {!showPicker ? (
@@ -136,7 +141,7 @@ function Wallet({ balance, onTopup }) {
             ))}
           </div>
           <p className="text-xs text-gray-500">
-            ${amount} USD → {amount} HealthTokens after settle.
+            ${amount} USD intent queued for a payment provider (no immediate token credit).
             {amount >= kycThreshold
               ? ` Transfers ≥ $${kycThreshold} require KYC/AML (Plans → Compliance).`
               : ''}
@@ -159,7 +164,7 @@ function Wallet({ balance, onTopup }) {
           <h2 className="text-sm font-semibold text-gray-800 mb-2">Remittance pipeline</h2>
           <ul className="space-y-2">
             {transfers.slice(0, 6).map((t) => {
-              const canAdvance = ['initiated', 'compliance_check', 'funded'].includes(t.status)
+              const canAdvance = ADVANCEABLE.has(t.status)
               return (
                 <li
                   key={t.id}
@@ -169,10 +174,14 @@ function Wallet({ balance, onTopup }) {
                     <span className="font-semibold text-gray-900">
                       ${Number(t.usdAmount).toFixed(0)} · {t.corridor}
                     </span>
-                    <span className="capitalize">{String(t.status).replace('_', ' ')}</span>
+                    <span className="capitalize">{statusLabel(t.status)}</span>
                   </div>
-                  {t.status === 'settled' ? (
-                    <p className="mt-1 text-emerald-700">Credited to HealthTokens</p>
+                  {t.status === 'queued_for_provider' ? (
+                    <p className="mt-1 text-amber-800">
+                      Queued for payment provider — tokens credit only after settlement webhook
+                    </p>
+                  ) : t.status === 'settled' ? (
+                    <p className="mt-1 text-emerald-700">Settled by payment provider</p>
                   ) : canAdvance ? (
                     <button
                       type="button"
@@ -180,7 +189,7 @@ function Wallet({ balance, onTopup }) {
                       onClick={() => advance(t.id)}
                       className="mt-2 text-blue-700 font-semibold"
                     >
-                      Advance rail →
+                      Advance compliance →
                     </button>
                   ) : null}
                 </li>

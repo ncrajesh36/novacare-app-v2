@@ -25,13 +25,13 @@
 | --- | --- |
 | Home | Create invite, multi-beneficiary adherence, escalations |
 | Alerts | Full family alert list |
-| Tokens | Remittance rails: USD corridor → compliance → settle → HealthTokens |
+| Tokens | Remittance rails: USD corridor → compliance → queued for payment provider (tokens only after settlement) |
 | Pharmacy | Token orders + advance fulfillment → adherence |
 | Plans | Membership tiers, Compliance (KYC/AML), Care Concierge |
 
 ## Plans sub-sections
 
-- **Plans** — select Essential / Core / Total Core / Family Core (eSIM + beneficiary caps)
+- **Plans** — Essential self-serve; Core / Total / Family record upgrade intent until billing settles
 - **Compliance** — KYC submit / demo-verify, HIPAA & encryption ack, audit log
 - **Care** — telehealth, psychology, labs, Care Concierge (tier-gated)
 

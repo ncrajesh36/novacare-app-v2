@@ -55,6 +55,11 @@ export async function requireViewer(request) {
     }
     return identity
   }
+  // Never trust the local simulated viewer unless explicitly enabled for dev.
+  if (identity.simulated && process.env.ALLOW_DEV_IDENTITY !== '1') {
+    return json({ error: 'unauthorized', reason: 'dev_identity_disabled' }, 401)
+  }
+
   const userId =
     (typeof identity.sub === 'string' && identity.sub) ||
     (identity.userId != null && Number(identity.userId) > 0 ? `user:${identity.userId}` : '')

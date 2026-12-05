@@ -38,7 +38,7 @@ Cross-border **chronic disease & adherence** platform for **Patient–Sponsor bi
 
 | Deck item | Gap today |
 | --- | --- |
-| Live money transmission / remittance rails | **Scaffolded:** `/api/remittance` corridor + KYC gate + settle→tokens (still not a licensed transmitter) |
+| Live money transmission / remittance rails | **Scaffolded:** `/api/remittance` corridor + KYC → `queued_for_provider` (no client mint; needs payment webhook) |
 | Formal KYC/AML vendor + FinCEN readiness | Demo submit/verify only — not a licensed compliance stack |
 | HIPAA / SOC2 certification | Acknowledgements + audit log only |
 | Hosted clinical OCR + Central American NLP | On-device Tesseract + Web Speech (es-GT) demos |
