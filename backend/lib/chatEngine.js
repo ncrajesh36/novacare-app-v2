@@ -51,6 +51,19 @@ function detectIntent(msg) {
     'ache',
     'nausea',
     'dizzy',
+    'fiebre',
+    'tos',
+    'diarrea',
+    'gripe',
+    'jaqueca',
+    'migraña',
+    'estómago',
+    'estomago',
+    'piel',
+    'pecho',
+    'diabetes',
+    'rodilla',
+    'espalda',
   ]
 
   if (greetings.some((word) => text.includes(word)) && text.split(/\s+/).length <= 4) {
@@ -77,7 +90,10 @@ function formatSpecialtyList(options) {
 
 function formatDoctorList(doctors) {
   return doctors
-    .map((doc, index) => `${index + 1}. ${doc.name} · ${doc.location} · ${doc.opd || 'Schedule TBD'}`)
+    .map((doc, index) => {
+      const focus = Array.isArray(doc.focus) && doc.focus.length ? doc.focus.slice(0, 2).join(', ') : doc.specialty
+      return `${index + 1}. ${doc.name} · ${doc.location} · ${focus} · ${doc.opd || 'Schedule TBD'}`
+    })
     .join('\n')
 }
 
