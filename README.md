@@ -24,6 +24,7 @@ Full history, architecture, features, and setup live in [`docs/`](./docs/README.
 | `backend/` | Node API handlers, shared server libs, optional Python FastAPI |
 | `database/` | Postgres SQL migrations |
 | `docs/` | Product and process documentation |
+| `overview/` | Static local overview dashboard (architecture + API probes) |
 | `cursor/` | Cursor Live Apps identity helpers |
 | `migrations/` | Symlink → `database/migrations` (required by Cursor hosting) |
 | `api/` | Symlink → `backend/api` (stable `/api` entry for hosting) |
@@ -39,3 +40,14 @@ npm run dev
 # optional Python chat server:
 npm run backend
 ```
+
+## Local overview dashboard
+
+Static developer overview (layout map, screens, data flows, live API probes):
+
+```bash
+cd overview
+python3 -m http.server 8085
+```
+
+Open http://localhost:8085 — set the Chat API base (default `http://localhost:8000`) and use **Probe services**.

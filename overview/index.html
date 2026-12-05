@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaCare — Local Overview</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Local overview</p>
+      <h1>NovaCare</h1>
+      <p class="lede">Architecture, runbook, screens, and live service probes — open this page from a static server while developing.</p>
+    </div>
+    <div class="top-actions">
+      <label>
+        Chat API base
+        <input id="apiBase" type="url" spellcheck="false"
+          placeholder="http://localhost:8000"
+          value="http://localhost:8000" />
+      </label>
+      <button id="btnProbe" type="button">Probe services</button>
+    </div>
+  </header>
+
+  <section class="banner" id="overallBanner" data-state="unknown">
+    Overall status: <strong id="overallText">Not checked yet</strong>
+  </section>
+
+  <main class="grid">
+    <section class="panel">
+      <h2>What this is</h2>
+      <p>Care companion for patients and caregivers: <strong>Rosa</strong> (patient) and <strong>Carlos</strong> (sponsor) across reminders, capture, chat, tokens, and pharmacy.</p>
+      <ul class="meta">
+        <li>Repo: <code>novacare-app-v2</code></li>
+        <li>Live app: <a href="https://novacare.apps.grok.bot" target="_blank" rel="noreferrer">novacare.apps.grok.bot</a></li>
+        <li>Docs: <code>docs/</code> (overview, architecture, setup)</li>
+      </ul>
+    </section>
+
+    <section class="panel">
+      <h2>How to run</h2>
+      <ol class="steps">
+        <li><code>npm install && npm run dev</code> → Vite UI + local <code>/api</code></li>
+        <li>Optional Python chat: <code>npm run backend</code> (port 8000)</li>
+        <li>Talk screen uses same-origin <code>/api/chat</code> via Vite middleware</li>
+        <li>This overview: <code>python3 -m http.server 8085</code> in <code>overview/</code></li>
+      </ol>
+    </section>
+
+    <section class="panel span-2">
+      <h2>Architecture</h2>
+      <pre class="arch" aria-label="Architecture diagram">Browser (frontend/ — Vite + React + PWA)
+  App.jsx — role: Rosa | Carlos + tab bar
+    Patient: ReminderList, Capture, FindDoctor, Chat, DataBrowser
+    Sponsor: SponsorDashboard, AlertList, Wallet/Tokens, Pharmacy, Membership
+        │
+        │  same-origin /api/*  (Vite middleware → backend/api)
+        ▼
+Node handlers (backend/api + backend/lib)
+  chatEngine · doctors · Postgres (DATABASE_URL) or in-memory store
+        │
+        │  optional
+        ▼
+Python FastAPI (backend/python) via npm run backend :8000</pre>
+    </section>
+
+    <section class="panel">
+      <h2>Screens</h2>
+      <table>
+        <thead>
+          <tr><th>Role</th><th>Tab</th><th>Module</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Rosa</td><td>Home / Reminders</td><td><code>ReminderList.jsx</code></td></tr>
+          <tr><td>Rosa</td><td>Capture</td><td><code>Capture.jsx</code></td></tr>
+          <tr><td>Rosa</td><td>Doctors</td><td><code>FindDoctor.jsx</code></td></tr>
+          <tr><td>Rosa</td><td>Talk</td><td><code>Chat.jsx</code> → <code>/api/chat</code></td></tr>
+          <tr><td>Rosa</td><td>Data</td><td><code>DataBrowser.jsx</code></td></tr>
+          <tr><td>Carlos</td><td>Home / Alerts</td><td><code>SponsorDashboard.jsx</code> / <code>AlertList.jsx</code></td></tr>
+          <tr><td>Carlos</td><td>Tokens</td><td><code>Wallet.jsx</code></td></tr>
+          <tr><td>Carlos</td><td>Pharmacy / Plans</td><td><code>Pharmacy.jsx</code> / <code>Membership.jsx</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Data flows</h2>
+      <ul class="flows">
+        <li><span>Reminders</span> confirm → sponsor alert</li>
+        <li><span>Capture</span> OCR / BP reading → stored capture</li>
+        <li><span>Chat</span> symptoms → specialty → book request</li>
+        <li><span>Tokens</span> wallet / HealthToken ledger</li>
+        <li><span>Pharmacy</span> order flow for sponsor</li>
+      </ul>
+    </section>
+
+    <section class="panel span-2">
+      <h2>Service probes</h2>
+      <div class="cards" id="probeCards">
+        <article class="card" data-id="health">
+          <header><h3>GET /</h3><span class="pill" data-pill>idle</span></header>
+          <p class="hint">Optional Python backend health</p>
+          <pre class="raw">—</pre>
+        </article>
+        <article class="card" data-id="chat">
+          <header><h3>POST /chat</h3><span class="pill" data-pill>idle</span></header>
+          <p class="hint">Python FastAPI greeting probe</p>
+          <pre class="raw">—</pre>
+        </article>
+        <article class="card" data-id="ui-hint">
+          <header><h3>Primary UI chat path</h3><span class="pill" data-pill>info</span></header>
+          <p class="hint">Used by <code>frontend/src/chatAssistant.js</code></p>
+          <pre class="raw">same-origin POST /api/chat
+(via Vite middleware → backend/api/chat.js)
+
+Python :8000 is optional; set the base above to probe it.</pre>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel span-2">
+      <h2>Notes</h2>
+      <ul>
+        <li>Product docs in <code>docs/</code> are the long-form source of truth; this page is the quick local map + probes.</li>
+        <li>With <code>DATABASE_URL</code>, data uses Postgres; otherwise an in-memory sample store.</li>
+        <li>Probe CORS: open this overview and the API on hosts that allow the request, or probe from the same machine with CORS enabled on the Python app.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>NovaCare local overview · static page · no build step · modeled on Meen/MDM-style local dashboards</p>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
