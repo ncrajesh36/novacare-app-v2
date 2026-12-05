@@ -1,6 +1,14 @@
-import { useEffect, useState } from 'react'
-import { Link2, Copy, Loader2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link2, Copy, Loader2, Share2 } from 'lucide-react'
 import { api } from './apiClient'
+
+function inviteUrl(code) {
+  if (typeof window === 'undefined' || !code) return ''
+  const url = new URL(window.location.href)
+  url.searchParams.set('invite', code)
+  url.hash = ''
+  return url.toString()
+}
 
 export default function BinomialLink({ role = 'patient' }) {
   const [links, setLinks] = useState([])
@@ -13,14 +21,19 @@ export default function BinomialLink({ role = 'patient' }) {
     try {
       const data = await api('/api/links')
       setLinks(data.links || [])
-    } catch {
-      // ignore
+      setError('')
+    } catch (err) {
+      setError(err?.message || 'Could not load links')
     }
   }
 
   useEffect(() => {
     load()
-  }, [])
+    if (role === 'patient' && typeof window !== 'undefined') {
+      const fromUrl = new URLSearchParams(window.location.search).get('invite')
+      if (fromUrl) setCode(String(fromUrl).toUpperCase())
+    }
+  }, [role])
 
   const createInvite = async () => {
     setBusy(true)
@@ -31,7 +44,13 @@ export default function BinomialLink({ role = 'patient' }) {
         method: 'POST',
         body: JSON.stringify({ action: 'create' }),
       })
-      setMessage(`Invite code ready: ${data.link.inviteCode}`)
+      const inviteCode = data.link?.inviteCode
+      const share = inviteUrl(inviteCode)
+      setMessage(
+        share
+          ? `Invite ready: ${inviteCode} — share link copied when you tap Share`
+          : `Invite code ready: ${inviteCode}`,
+      )
       await load()
     } catch (err) {
       setError(err?.message || 'Could not create invite')
@@ -51,6 +70,11 @@ export default function BinomialLink({ role = 'patient' }) {
       })
       setMessage('Linked to your sponsor. Adherence will sync to their overview.')
       setCode('')
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('invite')
+        window.history.replaceState({}, '', url.toString())
+      }
       await load()
     } catch (err) {
       setError(err?.message || 'Could not join with that code')
@@ -84,8 +108,24 @@ export default function BinomialLink({ role = 'patient' }) {
     }
   }
 
+  const shareInvite = async (inviteCode) => {
+    const url = inviteUrl(inviteCode)
+    const text = `Join my NovaCare care link with code ${inviteCode}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'NovaCare invite', text, url })
+        setMessage('Share sheet opened')
+        return
+      }
+    } catch {
+      // fall through to clipboard
+    }
+    await copy(url || inviteCode)
+  }
+
   const pending = links.filter((l) => l.status === 'pending' && role === 'sponsor')
   const active = links.filter((l) => l.status === 'active')
+  const latestPending = useMemo(() => pending[0] || null, [pending])
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white px-3 py-3 space-y-3">
@@ -100,14 +140,26 @@ export default function BinomialLink({ role = 'patient' }) {
       </p>
 
       {role === 'sponsor' ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={createInvite}
-          className="w-full rounded-full bg-blue-500 py-2 text-sm font-semibold text-white disabled:opacity-60"
-        >
-          {busy ? 'Working…' : 'Create invite code'}
-        </button>
+        <div className="space-y-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={createInvite}
+            className="w-full rounded-full bg-blue-500 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {busy ? 'Working…' : latestPending ? 'Show invite code' : 'Create invite code'}
+          </button>
+          {latestPending ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => shareInvite(latestPending.inviteCode)}
+              className="w-full rounded-full border border-blue-200 py-2 text-sm font-semibold text-blue-700 disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              <Share2 size={14} /> Share invite link
+            </button>
+          ) : null}
+        </div>
       ) : (
         <div className="flex gap-2">
           <input
@@ -142,12 +194,17 @@ export default function BinomialLink({ role = 'patient' }) {
           {pending.map((l) => (
             <div
               key={l.id}
-              className="flex items-center justify-between rounded-xl bg-blue-50 px-3 py-2 text-xs"
+              className="flex items-center justify-between rounded-xl bg-blue-50 px-3 py-2 text-xs gap-2"
             >
               <span className="font-mono font-semibold text-blue-800">{l.inviteCode}</span>
-              <button type="button" onClick={() => copy(l.inviteCode)} className="text-blue-700">
-                <Copy size={14} />
-              </button>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => shareInvite(l.inviteCode)} className="text-blue-700" title="Share">
+                  <Share2 size={14} />
+                </button>
+                <button type="button" onClick={() => copy(l.inviteCode)} className="text-blue-700" title="Copy code">
+                  <Copy size={14} />
+                </button>
+              </div>
             </div>
           ))}
         </div>

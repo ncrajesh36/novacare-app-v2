@@ -562,7 +562,10 @@ export async function createSponsorInvite(sponsorUserId, stage = 'production') {
   const existing = (await listLinksForUser(sponsorUserId, stage)).filter(
     (l) => l.sponsorUserId === sponsorUserId && (l.status === 'pending' || l.status === 'active'),
   )
+  // Reuse an open pending invite instead of failing — common when Create is tapped twice.
+  const pending = existing.find((l) => l.status === 'pending')
   if (existing.length >= max) {
+    if (pending) return pending
     throw new Error(
       `Beneficiary limit reached for ${membership.tier} plan (max ${max}). Upgrade to Family Core for up to 3.`,
     )
