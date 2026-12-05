@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "ALLOW_DEV_IDENTITY=1 vite",
     "backend": "python3 -m uvicorn main:app --app-dir backend/python --reload --host 127.0.0.1 --port 8000",
     "build": "vite build",
     "lint": "oxlint frontend backend",

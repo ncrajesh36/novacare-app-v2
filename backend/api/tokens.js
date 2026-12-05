@@ -8,7 +8,7 @@ import {
   listRemittances,
   listTokenLedger,
 } from '../lib/db.js'
-import { REMITTANCE_KYC_THRESHOLD_USD } from '../lib/defaults.js'
+import { PHARMACY_CATALOG, REMITTANCE_KYC_THRESHOLD_USD } from '../lib/defaults.js'
 import {
   badRequest,
   enforceWriteRateLimit,
@@ -34,7 +34,13 @@ export async function GET(request) {
 
   if (kind === 'pharmacy') {
     const orders = await listPharmacyOrders(viewer.userId, viewer.stage)
-    return json({ orders })
+    return json({
+      orders,
+      catalog: Object.entries(PHARMACY_CATALOG).map(([medication, meta]) => ({
+        medication,
+        ...meta,
+      })),
+    })
   }
 
   if (kind === 'remittance') {
@@ -42,7 +48,7 @@ export async function GET(request) {
     return json({
       transfers,
       kycThresholdUsd: REMITTANCE_KYC_THRESHOLD_USD,
-      note: 'Operational remittance scaffolding only — not a licensed money transmitter.',
+      note: 'Remittance scaffolding tracks compliance only — HealthTokens are not minted without a payment provider.',
     })
   }
 
@@ -85,8 +91,6 @@ export async function POST(request) {
         viewer.userId,
         {
           medication: body.medication,
-          country: body.country || 'Guatemala',
-          tokensCost: body.tokensCost ?? 25,
           note: body.note || '',
         },
         viewer.stage,
@@ -120,9 +124,8 @@ export async function POST(request) {
       return json({ transfer })
     }
 
-    // Direct ledger credit removed — Q1 deck path is remittance rails only.
     return badRequest(
-      'Use remittance rails: POST /api/remittance with usdAmount (Fund with USD flow).',
+      'Direct token credits are disabled. Remittance tracks payment intent only until a payment provider settles.',
     )
   } catch (err) {
     return badRequest(err?.message || 'request failed')

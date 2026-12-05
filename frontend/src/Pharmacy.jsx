@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Package, Truck, Loader2 } from 'lucide-react'
 import { api } from './apiClient'
 
-const CATALOG = [
+const FALLBACK_CATALOG = [
   { medication: 'Losartan 50mg', country: 'Guatemala', tokensCost: 25 },
   { medication: 'Metformin 500mg', country: 'El Salvador', tokensCost: 20 },
   { medication: 'Amlodipine 5mg', country: 'Guatemala', tokensCost: 18 },
@@ -10,6 +10,7 @@ const CATALOG = [
 
 export default function Pharmacy({ tokens = 0, onBalance }) {
   const [orders, setOrders] = useState([])
+  const [catalog, setCatalog] = useState(FALLBACK_CATALOG)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [tokenBalance, setTokenBalance] = useState(tokens)
@@ -18,6 +19,9 @@ export default function Pharmacy({ tokens = 0, onBalance }) {
     try {
       const [pharm, tok] = await Promise.all([api('/api/pharmacy'), api('/api/tokens')])
       setOrders(pharm.orders || [])
+      if (Array.isArray(pharm.catalog) && pharm.catalog.length) {
+        setCatalog(pharm.catalog)
+      }
       setTokenBalance(tok.tokens ?? Math.round(tok.balance || 0))
       if (typeof tok.balance === 'number') onBalance?.(tok.balance)
     } catch {
@@ -34,9 +38,10 @@ export default function Pharmacy({ tokens = 0, onBalance }) {
     setBusy(true)
     setError('')
     try {
+      // Server prices from catalog — never send tokensCost from the client.
       const data = await api('/api/pharmacy', {
         method: 'POST',
-        body: JSON.stringify(item),
+        body: JSON.stringify({ medication: item.medication }),
       })
       setOrders((prev) => [data.order, ...prev])
       await refresh()
@@ -66,8 +71,9 @@ export default function Pharmacy({ tokens = 0, onBalance }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-500">
-        Embedded pharmacy channel — spend HealthTokens, then advance fulfillment until delivery
-        logs into patient adherence / sponsor escalations.
+        Embedded pharmacy channel — catalog prices are set by the server. Orders debit HealthTokens
+        at catalog cost, then advance fulfillment until delivery logs into patient adherence /
+        sponsor escalations.
       </p>
 
       <div className="rounded-2xl bg-teal-50 border border-teal-100 px-4 py-3 text-sm text-teal-900">
@@ -76,11 +82,11 @@ export default function Pharmacy({ tokens = 0, onBalance }) {
 
       <div className="space-y-2">
         <h2 className="text-sm font-semibold text-gray-800">Request fulfillment</h2>
-        {CATALOG.map((item) => (
+        {catalog.map((item) => (
           <button
             key={item.medication}
             type="button"
-            disabled={busy}
+            disabled={busy || tokenBalance < Number(item.tokensCost || 0)}
             onClick={() => order(item)}
             className="w-full rounded-2xl border border-gray-200 px-3 py-3 text-left disabled:opacity-60"
           >

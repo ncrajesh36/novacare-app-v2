@@ -1,5 +1,5 @@
-import { getCompliance, getComplianceBundle, getMembership, saveCompliance, setMembership } from '../lib/db.js'
-import { MEMBERSHIP_TIERS } from '../lib/defaults.js'
+import { getCompliance, getComplianceBundle, getMembership, saveCompliance, setMembership, writeAudit } from '../lib/db.js'
+import { MEMBERSHIP_TIERS, PAID_MEMBERSHIP_TIERS } from '../lib/defaults.js'
 import {
   badRequest,
   enforceWriteRateLimit,
@@ -22,6 +22,11 @@ function demoComplianceAllowed(viewer) {
   return Boolean(viewer?.identity?.simulated) || process.env.ALLOW_COMPLIANCE_DEMO === '1'
 }
 
+function billingDemoAllowed(_viewer) {
+  // Explicit opt-in only — simulated identity alone must not unlock paid tiers.
+  return process.env.ALLOW_BILLING_DEMO === '1'
+}
+
 export async function GET(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
@@ -32,6 +37,8 @@ export async function GET(request) {
     return json({
       membership: { ...membership, features: MEMBERSHIP_TIERS[membership.tier] },
       tiers: MEMBERSHIP_TIERS,
+      billingRequired: true,
+      selfServeTiers: ['essential'],
     })
   }
 
@@ -63,6 +70,15 @@ export async function POST(request) {
   if (kind === 'membership') {
     const tier = typeof body.tier === 'string' ? body.tier.trim() : ''
     if (!MEMBERSHIP_TIERS[tier]) return badRequest('invalid tier')
+
+    // Paid tiers cannot be self-activated without billing (or explicit billing demo).
+    if (PAID_MEMBERSHIP_TIERS.has(tier) && !billingDemoAllowed(viewer)) {
+      await writeAudit(viewer.userId, 'membership.upgrade_intent', tier, viewer.stage)
+      return badRequest(
+        'Paid plans require billing. Your upgrade intent was recorded; entitlements unlock after payment.',
+      )
+    }
+
     if (tier === 'total' || tier === 'family') {
       const compliance = await getCompliance(viewer.userId, viewer.stage)
       const ready =
@@ -83,7 +99,6 @@ export async function POST(request) {
     }
   }
 
-  // Clients may only submit KYC or acknowledge posture — not self-verify.
   const patch = {}
   if (body.hipaaAck != null) patch.hipaaAck = Boolean(body.hipaaAck)
   if (body.encryptionAck != null) patch.encryptionAck = Boolean(body.encryptionAck)
