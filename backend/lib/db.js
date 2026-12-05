@@ -14,7 +14,10 @@ import {
   MAX_CHAT_STORED,
   MAX_MEDICATIONS,
   MAX_REMINDERS,
+  MAX_REMITTANCES,
+  MAX_REMITTANCE_USD,
   MEMBERSHIP_TIERS,
+  REMITTANCE_KYC_THRESHOLD_USD,
 } from './defaults.js'
 
 export class LimitExceededError extends Error {
@@ -43,6 +46,7 @@ const memory = {
   psychology: [],
   concierge: [],
   labs: [],
+  remittances: [],
   nextId: 1,
 }
 
@@ -1490,6 +1494,190 @@ export async function getComplianceBundle(userId, stage = 'production') {
   }
 }
 
+const REMIT_FLOW = ['initiated', 'compliance_check', 'funded', 'settled']
+const REMIT_CORRIDORS = new Set(['US→GT', 'US→SV', 'CA→GT', 'CA→SV'])
+
+function mapRemittance(row) {
+  return {
+    id: Number(row.id),
+    userId: row.user_id ?? row.userId,
+    usdAmount: Number(row.usd_amount ?? row.usdAmount),
+    tokenAmount: Number(row.token_amount ?? row.tokenAmount),
+    corridor: row.corridor,
+    status: row.status,
+    kycRequired: Boolean(row.kyc_required ?? row.kycRequired),
+    kycCleared: Boolean(row.kyc_cleared ?? row.kycCleared),
+    note: row.note || '',
+    createdAt: row.created_at || row.createdAt || null,
+    updatedAt: row.updated_at || row.updatedAt || null,
+  }
+}
+
+export async function createRemittance(
+  userId,
+  { usdAmount, corridor = 'US→GT', note = '' },
+  stage = 'production',
+) {
+  const usd = Number(usdAmount)
+  if (!Number.isFinite(usd) || usd <= 0 || usd > MAX_REMITTANCE_USD) {
+    throw new Error(`usdAmount must be between 1 and ${MAX_REMITTANCE_USD}`)
+  }
+  const path = String(corridor || 'US→GT')
+  if (!REMIT_CORRIDORS.has(path)) throw new Error('invalid corridor')
+
+  const compliance = await getCompliance(userId, stage)
+  const kycRequired = usd >= REMITTANCE_KYC_THRESHOLD_USD
+  const kycCleared =
+    compliance.kycStatus === 'verified' &&
+    compliance.amlStatus === 'cleared' &&
+    Boolean(compliance.fincenReady)
+
+  if (kycRequired && !kycCleared) {
+    throw new Error(
+      `KYC/AML required for transfers ≥ $${REMITTANCE_KYC_THRESHOLD_USD}. Complete Plans → Compliance first.`,
+    )
+  }
+
+  const existing = await listRemittances(userId, stage, MAX_REMITTANCES + 1)
+  if (existing.length >= MAX_REMITTANCES) {
+    throw new LimitExceededError(`too many remittances (max ${MAX_REMITTANCES})`)
+  }
+
+  const payload = {
+    usdAmount: Math.round(usd * 100) / 100,
+    tokenAmount: Math.round(usd * 100) / 100,
+    corridor: path,
+    status: kycCleared || !kycRequired ? 'compliance_check' : 'initiated',
+    kycRequired,
+    kycCleared,
+    note: String(note || '').slice(0, 240),
+  }
+
+  const p = await ensureSchema()
+  if (!p) {
+    const row = {
+      id: nextMemoryId(),
+      userId,
+      ...payload,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      stage,
+    }
+    memory.remittances.unshift(row)
+    await writeAudit(userId, 'remittance.create', `${payload.corridor}:${payload.usdAmount}`, stage)
+    return mapRemittance(row)
+  }
+
+  const { rows } = await p.query(
+    `INSERT INTO remittance_transfers
+      (user_id, usd_amount, token_amount, corridor, status, kyc_required, kyc_cleared, note)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     RETURNING *`,
+    [
+      userId,
+      payload.usdAmount,
+      payload.tokenAmount,
+      payload.corridor,
+      payload.status,
+      payload.kycRequired,
+      payload.kycCleared,
+      payload.note,
+    ],
+  )
+  await writeAudit(userId, 'remittance.create', `${payload.corridor}:${payload.usdAmount}`, stage)
+  return mapRemittance(rows[0])
+}
+
+export async function advanceRemittance(userId, transferId, stage = 'production') {
+  const p = await ensureSchema()
+  let row
+  if (!p) {
+    row = memory.remittances.find(
+      (r) => r.stage === stage && r.userId === userId && r.id === Number(transferId),
+    )
+    if (!row) throw new Error('remittance not found')
+    const mapped = mapRemittance(row)
+    const idx = REMIT_FLOW.indexOf(mapped.status)
+    if (idx < 0 || idx >= REMIT_FLOW.length - 1) throw new Error('remittance cannot advance')
+    if (mapped.kycRequired && !mapped.kycCleared && mapped.status === 'initiated') {
+      const compliance = await getCompliance(userId, stage)
+      const cleared =
+        compliance.kycStatus === 'verified' &&
+        compliance.amlStatus === 'cleared' &&
+        Boolean(compliance.fincenReady)
+      if (!cleared) throw new Error('Complete KYC/AML before advancing this transfer')
+      row.kycCleared = true
+    }
+    row.status = REMIT_FLOW[idx + 1]
+    row.updatedAt = new Date().toISOString()
+    if (row.status === 'settled') {
+      await creditTokens(
+        userId,
+        row.tokenAmount,
+        `remittance:${row.corridor}:${row.id}`,
+        stage,
+      )
+    }
+    await writeAudit(userId, 'remittance.advance', `${row.id}:${row.status}`, stage)
+    return mapRemittance(row)
+  }
+
+  const cur = await p.query(`SELECT * FROM remittance_transfers WHERE id = $1 AND user_id = $2`, [
+    transferId,
+    userId,
+  ])
+  if (!cur.rows.length) throw new Error('remittance not found')
+  row = cur.rows[0]
+  const idx = REMIT_FLOW.indexOf(row.status)
+  if (idx < 0 || idx >= REMIT_FLOW.length - 1) throw new Error('remittance cannot advance')
+
+  let kycCleared = Boolean(row.kyc_cleared)
+  if (row.kyc_required && !kycCleared && row.status === 'initiated') {
+    const compliance = await getCompliance(userId, stage)
+    kycCleared =
+      compliance.kycStatus === 'verified' &&
+      compliance.amlStatus === 'cleared' &&
+      Boolean(compliance.fincenReady)
+    if (!kycCleared) throw new Error('Complete KYC/AML before advancing this transfer')
+  }
+
+  const next = REMIT_FLOW[idx + 1]
+  const { rows } = await p.query(
+    `UPDATE remittance_transfers
+     SET status = $1, kyc_cleared = $2, updated_at = NOW()
+     WHERE id = $3 AND user_id = $4
+     RETURNING *`,
+    [next, kycCleared || Boolean(row.kyc_cleared), transferId, userId],
+  )
+  const updated = rows[0]
+  if (updated.status === 'settled') {
+    await creditTokens(
+      userId,
+      Number(updated.token_amount),
+      `remittance:${updated.corridor}:${updated.id}`,
+      stage,
+    )
+  }
+  await writeAudit(userId, 'remittance.advance', `${updated.id}:${updated.status}`, stage)
+  return mapRemittance(updated)
+}
+
+export async function listRemittances(userId, stage = 'production', limit = 20) {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.remittances
+      .filter((r) => r.stage === stage && r.userId === userId)
+      .slice(0, limit)
+      .map(mapRemittance)
+  }
+  const { rows } = await p.query(
+    `SELECT * FROM remittance_transfers WHERE user_id = $1
+     ORDER BY created_at DESC, id DESC LIMIT $2`,
+    [userId, limit],
+  )
+  return rows.map(mapRemittance)
+}
+
 export async function getStoredData(userId, stage = 'production') {
   const [
     state,
@@ -1505,6 +1693,7 @@ export async function getStoredData(userId, stage = 'production') {
     psychology,
     labs,
     concierge,
+    remittances,
   ] = await Promise.all([
     getState(userId, stage),
     listChat(userId, 'patient', stage).then(async (messages) => {
@@ -1523,6 +1712,7 @@ export async function getStoredData(userId, stage = 'production') {
     listPsychology(userId, stage),
     listLabs(userId, stage),
     listConcierge(userId, stage),
+    listRemittances(userId, stage),
   ])
 
   return {
@@ -1545,6 +1735,7 @@ export async function getStoredData(userId, stage = 'production') {
     psychology,
     labs,
     concierge,
+    remittances,
     counts: {
       reminders: state.reminders?.length ?? 0,
       alerts: state.alerts?.length ?? 0,
@@ -1558,6 +1749,7 @@ export async function getStoredData(userId, stage = 'production') {
       psychology: psychology.length,
       labs: labs.length,
       concierge: concierge.length,
+      remittances: remittances.length,
     },
   }
 }

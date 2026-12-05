@@ -34,6 +34,9 @@ export const MAX_MED_SCHEDULE = 120
 export const MAX_CAPTURE_NOTE = 240
 export const WRITE_RATE_LIMIT = 30
 export const WRITE_RATE_WINDOW_MS = 60_000
+export const MAX_REMITTANCES = 40
+export const REMITTANCE_KYC_THRESHOLD_USD = 100
+export const MAX_REMITTANCE_USD = 2000
 
 export const MEMBERSHIP_TIERS = {
   essential: { maxBeneficiaries: 1, esim: false, telehealth: false, psychology: false, concierge: false },

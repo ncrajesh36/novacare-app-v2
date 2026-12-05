@@ -25,7 +25,7 @@
 | --- | --- |
 | Home | Create invite, multi-beneficiary adherence, escalations |
 | Alerts | Full family alert list |
-| Tokens | USD funding → HealthTokens |
+| Tokens | Remittance rails: USD corridor → compliance → settle → HealthTokens |
 | Pharmacy | Token orders + advance fulfillment → adherence |
 | Plans | Membership tiers, Compliance (KYC/AML), Care Concierge |
 

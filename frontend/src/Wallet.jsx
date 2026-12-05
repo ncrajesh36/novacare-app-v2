@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Coins, Loader2 } from 'lucide-react'
+import { ArrowUpRight, Coins, Loader2, Landmark } from 'lucide-react'
 import { api } from './apiClient'
+
+const CORRIDORS = [
+  { id: 'US→GT', label: 'US → Guatemala' },
+  { id: 'US→SV', label: 'US → El Salvador' },
+  { id: 'CA→GT', label: 'Canada → Guatemala' },
+  { id: 'CA→SV', label: 'Canada → El Salvador' },
+]
 
 function Wallet({ balance, onTopup }) {
   const [showPicker, setShowPicker] = useState(false)
   const [amount, setAmount] = useState(50)
+  const [corridor, setCorridor] = useState('US→GT')
   const [busy, setBusy] = useState(false)
   const [ledger, setLedger] = useState([])
+  const [transfers, setTransfers] = useState([])
+  const [kycThreshold, setKycThreshold] = useState(100)
   const [tokens, setTokens] = useState(Math.round(balance))
   const [error, setError] = useState('')
 
@@ -15,6 +25,8 @@ function Wallet({ balance, onTopup }) {
       const data = await api('/api/tokens')
       setTokens(data.tokens ?? Math.round(data.balance || 0))
       setLedger(data.ledger || [])
+      setTransfers(data.remittances || [])
+      if (typeof data.kycThresholdUsd === 'number') setKycThreshold(data.kycThresholdUsd)
       if (typeof data.balance === 'number') onTopup?.(0, data.balance, { silent: true })
     } catch {
       setTokens(Math.round(balance))
@@ -26,20 +38,44 @@ function Wallet({ balance, onTopup }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [balance])
 
-  const confirm = async () => {
+  const startRemit = async () => {
     setBusy(true)
     setError('')
     try {
-      const data = await api('/api/tokens', {
+      const data = await api('/api/remittance', {
         method: 'POST',
-        body: JSON.stringify({ amount, reason: 'sponsor_usd_funding' }),
+        body: JSON.stringify({ usdAmount: amount, corridor }),
       })
-      setTokens(data.tokens)
-      setLedger((prev) => [data.entry, ...prev].slice(0, 20))
-      onTopup?.(amount, data.balance)
+      setTransfers((prev) => [data.transfer, ...prev].slice(0, 12))
       setShowPicker(false)
     } catch (err) {
-      setError(err?.message || 'Funding failed')
+      setError(err?.message || 'Remittance failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const advance = async (transferId) => {
+    setBusy(true)
+    setError('')
+    try {
+      const data = await api('/api/remittance', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'advance', transferId }),
+      })
+      setTransfers((prev) =>
+        prev.map((t) => (t.id === data.transfer.id ? data.transfer : t)).slice(0, 12),
+      )
+      if (typeof data.balance === 'number') {
+        setTokens(data.tokens ?? Math.round(data.balance))
+        onTopup?.(0, data.balance, { silent: data.transfer.status !== 'settled' })
+        if (data.transfer.status === 'settled') {
+          onTopup?.(Number(data.transfer.tokenAmount || 0), data.balance)
+        }
+      }
+      await refresh()
+    } catch (err) {
+      setError(err?.message || 'Could not advance transfer')
     } finally {
       setBusy(false)
     }
@@ -48,8 +84,8 @@ function Wallet({ balance, onTopup }) {
   return (
     <div className="max-w-sm space-y-3">
       <p className="text-sm text-gray-500">
-        Sponsors fund care in USD. NovaCare posts credits to the HealthToken ledger for pharmacy
-        fulfillment — no cash handoffs.
+        Q1 remittance rails scaffold: sponsors send USD through a compliance-checked corridor;
+        HealthTokens settle for GT / SV pharmacy — not a licensed money transmitter yet.
       </p>
 
       <div className="p-5 rounded-2xl bg-teal-900 text-white">
@@ -57,7 +93,7 @@ function Wallet({ balance, onTopup }) {
           <Coins size={12} /> HealthTokens
         </p>
         <p className="text-3xl font-bold mt-1">{Number(tokens).toLocaleString()}</p>
-        <p className="text-xs text-teal-200 mt-2">Ledger balance synced from sponsor funding</p>
+        <p className="text-xs text-teal-200 mt-2">Settled remittances credit this ledger</p>
       </div>
 
       {!showPicker ? (
@@ -67,12 +103,25 @@ function Wallet({ balance, onTopup }) {
           className="w-full flex items-center justify-center gap-2 py-3 rounded-full bg-blue-500 text-white font-semibold text-sm"
         >
           <ArrowUpRight size={16} />
-          Fund with USD
+          Start USD remittance
         </button>
       ) : (
-        <div className="p-4 rounded-2xl border border-gray-200">
-          <p className="text-sm font-semibold text-gray-900 mb-3">Sponsor top-up</p>
-          <div className="grid grid-cols-4 gap-2 mb-4">
+        <div className="p-4 rounded-2xl border border-gray-200 space-y-3">
+          <p className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+            <Landmark size={14} className="text-blue-600" /> Remittance corridor
+          </p>
+          <select
+            value={corridor}
+            onChange={(e) => setCorridor(e.target.value)}
+            className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
+          >
+            {CORRIDORS.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <div className="grid grid-cols-4 gap-2">
             {[25, 50, 100, 200].map((v) => (
               <button
                 key={v}
@@ -86,21 +135,60 @@ function Wallet({ balance, onTopup }) {
               </button>
             ))}
           </div>
-          <p className="text-xs text-gray-500 mb-3">
-            ${amount} USD → {amount} HealthTokens for GT / SV pharmacy fulfillment.
+          <p className="text-xs text-gray-500">
+            ${amount} USD → {amount} HealthTokens after settle.
+            {amount >= kycThreshold
+              ? ` Transfers ≥ $${kycThreshold} require KYC/AML (Plans → Compliance).`
+              : ''}
           </p>
           <button
             type="button"
             disabled={busy}
-            onClick={confirm}
+            onClick={startRemit}
             className="w-full py-3 rounded-full bg-blue-500 text-white font-semibold text-sm disabled:opacity-60"
           >
-            {busy ? 'Posting…' : `Confirm $${amount}`}
+            {busy ? 'Starting…' : `Initiate $${amount} transfer`}
           </button>
         </div>
       )}
 
       {error && <p className="text-xs text-red-600">{error}</p>}
+
+      {transfers.length > 0 && (
+        <div>
+          <h2 className="text-sm font-semibold text-gray-800 mb-2">Remittance pipeline</h2>
+          <ul className="space-y-2">
+            {transfers.slice(0, 6).map((t) => {
+              const canAdvance = ['initiated', 'compliance_check', 'funded'].includes(t.status)
+              return (
+                <li
+                  key={t.id}
+                  className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-600"
+                >
+                  <div className="flex justify-between gap-2">
+                    <span className="font-semibold text-gray-900">
+                      ${Number(t.usdAmount).toFixed(0)} · {t.corridor}
+                    </span>
+                    <span className="capitalize">{String(t.status).replace('_', ' ')}</span>
+                  </div>
+                  {t.status === 'settled' ? (
+                    <p className="mt-1 text-emerald-700">Credited to HealthTokens</p>
+                  ) : canAdvance ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => advance(t.id)}
+                      className="mt-2 text-blue-700 font-semibold"
+                    >
+                      Advance rail →
+                    </button>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       {ledger.length > 0 && (
         <div>
@@ -124,7 +212,7 @@ function Wallet({ balance, onTopup }) {
 
       {busy && (
         <p className="flex items-center gap-1 text-xs text-gray-400">
-          <Loader2 size={12} className="animate-spin" /> Updating ledger…
+          <Loader2 size={12} className="animate-spin" /> Updating remittance…
         </p>
       )}
     </div>

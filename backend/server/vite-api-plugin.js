@@ -13,6 +13,7 @@ const ROUTES = {
   '/api/parse': '../api/parse.js',
   '/api/tokens': '../api/tokens.js',
   '/api/pharmacy': '../api/tokens.js',
+  '/api/remittance': '../api/tokens.js',
   '/api/compliance': '../api/account.js',
   '/api/membership': '../api/account.js',
   '/api/telehealth': '../api/care.js',
