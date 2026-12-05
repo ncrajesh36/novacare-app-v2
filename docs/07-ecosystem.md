@@ -18,26 +18,33 @@ Cross-border **chronic disease & adherence** platform for **Patient–Sponsor bi
 | Frictionless capture (OCR + voice NLP) | Capture modes: BP photo, glucometer, prescription, voice note (demo AI) |
 | HealthTokens + USD funding | Sponsor **Tokens** tab: USD → HealthTokens |
 | Embedded B2B pharmacy | Sponsor **Pharmacy** tab with fulfillment stubs |
-| Membership tiers | Sponsor **Plans** tab (Essential / Core / Total Core / Family Core) |
-| Find care in CA | Doctor country filters prioritize GT / SV |
-| Talk / specialty path | Existing specialty → country → requested appointment flow |
+| Membership tiers | Sponsor **Plans** tab selects Essential / Core / Total / Family via `/api/membership` |
+| eSIM path | Core+ sets `esimEnabled` on membership |
+| Family Core multi-beneficiary | Invite cap enforced (1 vs 3); sponsor home lists multiple patients |
+| Care Concierge | Family Core tickets via `/api/concierge` (Plans → Care) |
+| Telehealth + psychology | Patient **Care** tab + Plans → Care; gated by Total/Family |
+| Lab fulfillment stub | `/api/labs` request → collected → resulted |
+| Find care in CA | GT/SV pilot doctor directory seeded; other CA/SA filters kept |
+| Talk / specialty path | Specialty → country → requested appointment flow |
 | Patient–Sponsor link | Invite codes (`/api/links`) + sponsor binomial overview (`/api/binomial`) |
 | Escalation on open doses | Missed/open reminders fan out to linked sponsors + escalation feed |
 | OCR + Spanish voice NLP | On-device Tesseract OCR + `/api/parse` clinical parsers + Web Speech (es-GT) |
 | HealthToken ledger | `/api/tokens` credits + ledger history |
-| Pharmacy fulfillment | `/api/pharmacy` token-debit orders for GT/SV meds |
+| Pharmacy → adherence | `/api/pharmacy` advance: requested → funded → shipped → delivered (alerts/escalations) |
+| KYC/AML / HIPAA posture | Plans → Compliance (`/api/compliance` + audit log) |
+| Spanish pilot packaging | Bilingual GT/SV copy on Care, Doctors, Sponsor home |
 
-## Roadmap (deck) — not all shipped yet
+## Roadmap (deck) — still partner / certification work
 
-1. **Q1 Foundation** — KYC/AML, money transmission, HIPAA-grade encryption  
-2. **Q2 AI** — Real OCR for pharmacy/devices + Spanish / Central American voice NLP  
-3. **Q3 RCM** — Live pharmacy & lab APIs, automatic HealthToken fulfillment  
-4. **Q4 Launch** — Pilot cohorts in El Salvador and Guatemala  
+1. **Q1 Foundation** — Live money transmission + formal KYC vendor (app has operational scaffolding)  
+2. **Q2 AI** — Hosted OCR/NLP beyond on-device Tesseract + Web Speech  
+3. **Q3 RCM** — Live pharmacy & lab partner APIs (stubs advance locally today)  
+4. **Q4 Launch** — Real pilot cohorts / clinic contracts  
 
 ## Technical goals called out in the deck
 
-- Compliance: HIPAA, SOC2, FinCEN  
-- API target: connected pharmacy networks  
-- Model: NLP + OCR clinical engine  
+- Compliance: HIPAA, SOC2, FinCEN — **scaffolding + acknowledgements only**, not certification  
+- API target: connected pharmacy networks — fulfillment state machine demo  
+- Model: NLP + OCR clinical engine — on-device demos + `/api/parse`  
 
-Demo capture/pharmacy/token flows are product scaffolding until those backends connect.
+Demo capture/pharmacy/token/compliance flows are product scaffolding until those backends and audits connect.

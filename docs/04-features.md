@@ -14,32 +14,36 @@
 | --- | --- |
 | Home | NCD adherence reminders + join sponsor invite code |
 | Capture | Photo OCR (BP, glucose, Rx) + voice NLP demos |
-| Doctors | Search specialty/country; book when doctors exist |
+| Doctors | GT/SV pilot directory; book requested appointments |
+| Care | Telehealth, psychology check-ins, lab order stubs |
 | Reminders | Full reminder list |
 | Talk | Symptom chat → specialty → country/doctor → request |
-| Data | Browse stored state, chat, captures, appointments, meds |
 
 ## Sponsor tabs
 
 | Tab | What users do |
 | --- | --- |
-| Home | Create invite, linked adherence %, escalation feed, live alerts |
+| Home | Create invite, multi-beneficiary adherence, escalations |
 | Alerts | Full family alert list |
 | Tokens | USD funding → HealthTokens |
-| Pharmacy | Allied pharmacy fulfillment stubs |
-| Plans | Essential / Core / Total Core / Family Core |
-| Data | Same stored-data browser |
+| Pharmacy | Token orders + advance fulfillment → adherence |
+| Plans | Membership tiers, Compliance (KYC/AML), Care Concierge |
+
+## Plans sub-sections
+
+- **Plans** — select Essential / Core / Total Core / Family Core (eSIM + beneficiary caps)
+- **Compliance** — KYC submit / demo-verify, HIPAA & encryption ack, audit log
+- **Care** — telehealth, psychology, labs, Care Concierge (tier-gated)
 
 ## Find a Doctor (current behavior)
 
 - Specialty and **country** filters (Central & South America)
-- Doctor name catalog intentionally **empty** until backend directory is connected
-- Empty state: “Doctor directory coming soon”
-- Booking API still ready for when `DOCTORS` is populated
+- Pilot names seeded for **Guatemala** and **El Salvador**
+- Booking saves appointments as **requested**
 
 ## Talk / appointment request
 
 - Does **not** instantly confirm a clinic slot
 - Asks user to pick a specialty from symptom-based options
-- Then country (while names are empty) or a named doctor (when catalog loads)
+- Then country or a named doctor from the catalog
 - Saves appointment as **requested**

@@ -18,4 +18,10 @@ These were reported by Cursor’s publish security review in recent versions. Fi
 2. **CSRF / Content-Type** — require JSON `Content-Type` on state-changing POSTs
 3. **Preview vs production in Postgres** — memory mode keys by stage; Postgres queries should also separate preview/production data where needed
 
+## Compliance scaffolding (not certification)
+
+- `/api/compliance` stores KYC/AML status, FinCEN readiness flag, HIPAA/encryption acknowledgements
+- `/api/compliance` writes append to `audit_events`
+- Declared posture is **operational scaffolding only** — not HIPAA, SOC2, or FinCEN certification
+
 Do not treat this page as a substitute for a formal security audit.

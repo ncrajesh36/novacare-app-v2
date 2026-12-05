@@ -14,6 +14,7 @@ import {
   MAX_CHAT_STORED,
   MAX_MEDICATIONS,
   MAX_REMINDERS,
+  MEMBERSHIP_TIERS,
 } from './defaults.js'
 
 export class LimitExceededError extends Error {
@@ -35,6 +36,13 @@ const memory = {
   escalations: [],
   tokenLedger: [],
   pharmacyOrders: [],
+  compliance: new Map(),
+  audit: [],
+  memberships: new Map(),
+  telehealth: [],
+  psychology: [],
+  concierge: [],
+  labs: [],
   nextId: 1,
 }
 
@@ -549,6 +557,17 @@ export async function addMedication(
 }
 
 export async function createSponsorInvite(sponsorUserId, stage = 'production') {
+  const membership = await getMembership(sponsorUserId, stage)
+  const max = MEMBERSHIP_TIERS[membership.tier]?.maxBeneficiaries ?? 1
+  const existing = (await listLinksForUser(sponsorUserId, stage)).filter(
+    (l) => l.sponsorUserId === sponsorUserId && (l.status === 'pending' || l.status === 'active'),
+  )
+  if (existing.length >= max) {
+    throw new Error(
+      `Beneficiary limit reached for ${membership.tier} plan (max ${max}). Upgrade to Family Core for up to 3.`,
+    )
+  }
+
   const p = await ensureSchema()
   let inviteCode = makeInviteCode()
 
@@ -964,8 +983,526 @@ export async function listPharmacyOrders(userId, stage = 'production', limit = 2
   return rows
 }
 
+const PHARMACY_FLOW = ['requested', 'funded', 'shipped', 'delivered']
+
+export async function advancePharmacyOrder(userId, orderId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    const row = memory.pharmacyOrders.find(
+      (o) => o.stage === stage && o.userId === userId && o.id === Number(orderId),
+    )
+    if (!row) throw new Error('order not found')
+    const idx = PHARMACY_FLOW.indexOf(row.status)
+    if (idx < 0 || idx >= PHARMACY_FLOW.length - 1) throw new Error('order cannot advance')
+    row.status = PHARMACY_FLOW[idx + 1]
+    if (row.status === 'delivered') {
+      const state = await getState(userId, stage)
+      const text = `Pharmacy delivered: ${row.medication} (${row.country}) — logged to adherence`
+      await saveState(
+        userId,
+        {
+          alerts: [{ id: Date.now(), text, time: 'just now' }, ...(state.alerts || [])].slice(
+            0,
+            MAX_ALERTS,
+          ),
+        },
+        stage,
+      )
+      const sponsors = await listActiveSponsorsForPatient(userId, stage)
+      for (const link of sponsors) {
+        await addEscalation(
+          {
+            patientUserId: userId,
+            sponsorUserId: link.sponsorUserId,
+            kind: 'pharmacy_delivery',
+            message: text,
+            reminderLabel: row.medication,
+          },
+          stage,
+        )
+      }
+    }
+    return row
+  }
+
+  const cur = await p.query(
+    `SELECT id, user_id, medication, country, tokens_cost, status, note, created_at
+     FROM pharmacy_orders WHERE id = $1 AND user_id = $2`,
+    [orderId, userId],
+  )
+  if (!cur.rows.length) throw new Error('order not found')
+  const row = cur.rows[0]
+  const idx = PHARMACY_FLOW.indexOf(row.status)
+  if (idx < 0 || idx >= PHARMACY_FLOW.length - 1) throw new Error('order cannot advance')
+  const next = PHARMACY_FLOW[idx + 1]
+  const { rows } = await p.query(
+    `UPDATE pharmacy_orders SET status = $1
+     WHERE id = $2 AND user_id = $3
+     RETURNING id, user_id, medication, country, tokens_cost, status, note, created_at`,
+    [next, orderId, userId],
+  )
+  const updated = rows[0]
+  if (updated.status === 'delivered') {
+    const state = await getState(userId, stage)
+    const text = `Pharmacy delivered: ${updated.medication} (${updated.country}) — logged to adherence`
+    await saveState(
+      userId,
+      {
+        alerts: [{ id: Date.now(), text, time: 'just now' }, ...(state.alerts || [])].slice(
+          0,
+          MAX_ALERTS,
+        ),
+      },
+      stage,
+    )
+    const sponsors = await listActiveSponsorsForPatient(userId, stage)
+    for (const link of sponsors) {
+      await addEscalation(
+        {
+          patientUserId: userId,
+          sponsorUserId: link.sponsorUserId,
+          kind: 'pharmacy_delivery',
+          message: text,
+          reminderLabel: updated.medication,
+        },
+        stage,
+      )
+    }
+  }
+  return updated
+}
+
+function defaultCompliance() {
+  return {
+    kycStatus: 'not_started',
+    amlStatus: 'not_started',
+    fincenReady: false,
+    hipaaAck: false,
+    encryptionAck: false,
+    fullName: '',
+    country: '',
+    idType: '',
+  }
+}
+
+function mapCompliance(row) {
+  return {
+    kycStatus: row.kyc_status ?? row.kycStatus,
+    amlStatus: row.aml_status ?? row.amlStatus,
+    fincenReady: Boolean(row.fincen_ready ?? row.fincenReady),
+    hipaaAck: Boolean(row.hipaa_ack ?? row.hipaaAck),
+    encryptionAck: Boolean(row.encryption_ack ?? row.encryptionAck),
+    fullName: row.full_name ?? row.fullName ?? '',
+    country: row.country ?? '',
+    idType: row.id_type ?? row.idType ?? '',
+    updatedAt: row.updated_at || row.updatedAt || null,
+  }
+}
+
+export async function writeAudit(userId, action, detail = '', stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    memory.audit.unshift({
+      id: nextMemoryId(),
+      userId,
+      action,
+      detail: String(detail).slice(0, 500),
+      createdAt: new Date().toISOString(),
+      stage,
+    })
+    memory.audit = memory.audit.slice(0, 500)
+    return
+  }
+  await p.query(
+    `INSERT INTO audit_events (user_id, action, detail) VALUES ($1, $2, $3)`,
+    [userId, String(action).slice(0, 120), String(detail).slice(0, 500)],
+  )
+}
+
+export async function listAudit(userId, stage = 'production', limit = 30) {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.audit.filter((a) => a.stage === stage && a.userId === userId).slice(0, limit)
+  }
+  const { rows } = await p.query(
+    `SELECT id, user_id, action, detail, created_at FROM audit_events
+     WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`,
+    [userId, limit],
+  )
+  return rows.map((r) => ({
+    id: Number(r.id),
+    userId: r.user_id,
+    action: r.action,
+    detail: r.detail,
+    createdAt: r.created_at,
+  }))
+}
+
+export async function getCompliance(userId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.compliance.get(memoryKey(userId, stage)) || defaultCompliance()
+  }
+  const { rows } = await p.query(`SELECT * FROM compliance_profiles WHERE user_id = $1`, [userId])
+  if (!rows.length) return defaultCompliance()
+  return mapCompliance(rows[0])
+}
+
+export async function saveCompliance(userId, patch, stage = 'production') {
+  const current = await getCompliance(userId, stage)
+  const next = {
+    ...current,
+    ...patch,
+    fullName: String(patch.fullName ?? current.fullName).slice(0, 120),
+    country: String(patch.country ?? current.country).slice(0, 64),
+    idType: String(patch.idType ?? current.idType).slice(0, 64),
+  }
+  const p = await ensureSchema()
+  if (!p) {
+    memory.compliance.set(memoryKey(userId, stage), next)
+    await writeAudit(userId, 'compliance.update', Object.keys(patch || {}).join(','), stage)
+    return next
+  }
+  await p.query(
+    `INSERT INTO compliance_profiles
+      (user_id, kyc_status, aml_status, fincen_ready, hipaa_ack, encryption_ack, full_name, country, id_type, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+     ON CONFLICT (user_id) DO UPDATE SET
+       kyc_status = EXCLUDED.kyc_status,
+       aml_status = EXCLUDED.aml_status,
+       fincen_ready = EXCLUDED.fincen_ready,
+       hipaa_ack = EXCLUDED.hipaa_ack,
+       encryption_ack = EXCLUDED.encryption_ack,
+       full_name = EXCLUDED.full_name,
+       country = EXCLUDED.country,
+       id_type = EXCLUDED.id_type,
+       updated_at = NOW()`,
+    [
+      userId,
+      next.kycStatus,
+      next.amlStatus,
+      next.fincenReady,
+      next.hipaaAck,
+      next.encryptionAck,
+      next.fullName,
+      next.country,
+      next.idType,
+    ],
+  )
+  await writeAudit(userId, 'compliance.update', Object.keys(patch || {}).join(','), stage)
+  return next
+}
+
+export async function getMembership(userId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    return (
+      memory.memberships.get(memoryKey(userId, stage)) || {
+        tier: 'essential',
+        esimEnabled: false,
+        maxBeneficiaries: 1,
+      }
+    )
+  }
+  const { rows } = await p.query(`SELECT * FROM memberships WHERE user_id = $1`, [userId])
+  if (!rows.length) {
+    return { tier: 'essential', esimEnabled: false, maxBeneficiaries: 1 }
+  }
+  return {
+    tier: rows[0].tier,
+    esimEnabled: Boolean(rows[0].esim_enabled),
+    maxBeneficiaries: Number(rows[0].max_beneficiaries),
+  }
+}
+
+export async function setMembership(userId, tier, stage = 'production') {
+  const cfg = MEMBERSHIP_TIERS[tier]
+  if (!cfg) throw new Error('invalid tier')
+  const row = {
+    tier,
+    esimEnabled: cfg.esim,
+    maxBeneficiaries: cfg.maxBeneficiaries,
+  }
+  const p = await ensureSchema()
+  if (!p) {
+    memory.memberships.set(memoryKey(userId, stage), row)
+    await writeAudit(userId, 'membership.set', tier, stage)
+    return { ...row, features: cfg }
+  }
+  await p.query(
+    `INSERT INTO memberships (user_id, tier, esim_enabled, max_beneficiaries, updated_at)
+     VALUES ($1,$2,$3,$4,NOW())
+     ON CONFLICT (user_id) DO UPDATE SET
+       tier = EXCLUDED.tier,
+       esim_enabled = EXCLUDED.esim_enabled,
+       max_beneficiaries = EXCLUDED.max_beneficiaries,
+       updated_at = NOW()`,
+    [userId, tier, cfg.esim, cfg.maxBeneficiaries],
+  )
+  await writeAudit(userId, 'membership.set', tier, stage)
+  return { ...row, features: cfg }
+}
+
+export async function createTelehealth(userId, { specialty, country, slotLabel }, stage = 'production') {
+  const m = await getMembership(userId, stage)
+  if (!MEMBERSHIP_TIERS[m.tier]?.telehealth) {
+    throw new Error('Telehealth requires Total Core or Family Core')
+  }
+  const p = await ensureSchema()
+  const payload = {
+    specialty: String(specialty || 'General Physician').slice(0, 80),
+    country: String(country || 'Guatemala').slice(0, 64),
+    slotLabel: String(slotLabel || 'Next available').slice(0, 80),
+    status: 'requested',
+  }
+  if (!p) {
+    const row = { id: nextMemoryId(), userId, ...payload, createdAt: new Date().toISOString(), stage }
+    memory.telehealth.unshift(row)
+    await writeAudit(userId, 'telehealth.request', payload.specialty, stage)
+    return row
+  }
+  const { rows } = await p.query(
+    `INSERT INTO telehealth_sessions (user_id, specialty, country, status, slot_label)
+     VALUES ($1,$2,$3,'requested',$4)
+     RETURNING id, user_id, specialty, country, status, slot_label, created_at`,
+    [userId, payload.specialty, payload.country, payload.slotLabel],
+  )
+  await writeAudit(userId, 'telehealth.request', payload.specialty, stage)
+  return rows[0]
+}
+
+export async function listTelehealth(userId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) return memory.telehealth.filter((t) => t.stage === stage && t.userId === userId)
+  const { rows } = await p.query(
+    `SELECT id, user_id, specialty, country, status, slot_label, created_at
+     FROM telehealth_sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+    [userId],
+  )
+  return rows
+}
+
+export async function addPsychologyNote(userId, { mood, note }, stage = 'production') {
+  const m = await getMembership(userId, stage)
+  if (!MEMBERSHIP_TIERS[m.tier]?.psychology) {
+    throw new Error('Psychology module requires Total Core or Family Core')
+  }
+  const p = await ensureSchema()
+  if (!p) {
+    const row = {
+      id: nextMemoryId(),
+      userId,
+      mood: String(mood || '').slice(0, 40),
+      note: String(note || '').slice(0, 400),
+      createdAt: new Date().toISOString(),
+      stage,
+    }
+    memory.psychology.unshift(row)
+    await writeAudit(userId, 'psychology.note', row.mood, stage)
+    return row
+  }
+  const { rows } = await p.query(
+    `INSERT INTO psychology_notes (user_id, mood, note)
+     VALUES ($1,$2,$3)
+     RETURNING id, user_id, mood, note, created_at`,
+    [userId, String(mood || '').slice(0, 40), String(note || '').slice(0, 400)],
+  )
+  await writeAudit(userId, 'psychology.note', rows[0].mood, stage)
+  return rows[0]
+}
+
+export async function listPsychology(userId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) return memory.psychology.filter((t) => t.stage === stage && t.userId === userId)
+  const { rows } = await p.query(
+    `SELECT id, user_id, mood, note, created_at FROM psychology_notes
+     WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+    [userId],
+  )
+  return rows
+}
+
+export async function createConciergeTicket(
+  sponsorUserId,
+  { subject, patientUserId = null },
+  stage = 'production',
+) {
+  const m = await getMembership(sponsorUserId, stage)
+  if (!MEMBERSHIP_TIERS[m.tier]?.concierge) {
+    throw new Error('Care Concierge requires Family Core')
+  }
+  const p = await ensureSchema()
+  if (!p) {
+    const row = {
+      id: nextMemoryId(),
+      sponsorUserId,
+      patientUserId,
+      subject: String(subject || '').slice(0, 160),
+      status: 'open',
+      createdAt: new Date().toISOString(),
+      stage,
+    }
+    memory.concierge.unshift(row)
+    await writeAudit(sponsorUserId, 'concierge.open', row.subject, stage)
+    return row
+  }
+  const { rows } = await p.query(
+    `INSERT INTO concierge_tickets (sponsor_user_id, patient_user_id, subject, status)
+     VALUES ($1,$2,$3,'open')
+     RETURNING id, sponsor_user_id, patient_user_id, subject, status, created_at`,
+    [sponsorUserId, patientUserId, String(subject || '').slice(0, 160)],
+  )
+  await writeAudit(sponsorUserId, 'concierge.open', rows[0].subject, stage)
+  return rows[0]
+}
+
+export async function listConcierge(sponsorUserId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.concierge.filter((t) => t.stage === stage && t.sponsorUserId === sponsorUserId)
+  }
+  const { rows } = await p.query(
+    `SELECT id, sponsor_user_id, patient_user_id, subject, status, created_at
+     FROM concierge_tickets WHERE sponsor_user_id = $1
+     ORDER BY created_at DESC LIMIT 20`,
+    [sponsorUserId],
+  )
+  return rows
+}
+
+export async function createLabOrder(userId, { panel, country }, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    const row = {
+      id: nextMemoryId(),
+      userId,
+      panel: String(panel || '').slice(0, 120),
+      country: String(country || 'Guatemala').slice(0, 64),
+      status: 'requested',
+      resultSummary: '',
+      createdAt: new Date().toISOString(),
+      stage,
+    }
+    memory.labs.unshift(row)
+    await writeAudit(userId, 'lab.request', row.panel, stage)
+    return row
+  }
+  const { rows } = await p.query(
+    `INSERT INTO lab_orders (user_id, panel, country, status)
+     VALUES ($1,$2,$3,'requested')
+     RETURNING id, user_id, panel, country, status, result_summary, created_at`,
+    [userId, String(panel || '').slice(0, 120), String(country || 'Guatemala').slice(0, 64)],
+  )
+  await writeAudit(userId, 'lab.request', rows[0].panel, stage)
+  return rows[0]
+}
+
+const LAB_FLOW = ['requested', 'collected', 'resulted']
+
+export async function advanceLabOrder(userId, orderId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    const row = memory.labs.find((l) => l.stage === stage && l.userId === userId && l.id === Number(orderId))
+    if (!row) throw new Error('lab order not found')
+    const idx = LAB_FLOW.indexOf(row.status)
+    if (idx < 0 || idx >= LAB_FLOW.length - 1) throw new Error('cannot advance')
+    row.status = LAB_FLOW[idx + 1]
+    if (row.status === 'resulted') {
+      row.resultSummary = `${row.panel}: within expected range (pilot stub result)`
+      const state = await getState(userId, stage)
+      await saveState(
+        userId,
+        {
+          alerts: [
+            { id: Date.now(), text: `Lab result ready: ${row.panel}`, time: 'just now' },
+            ...(state.alerts || []),
+          ].slice(0, MAX_ALERTS),
+        },
+        stage,
+      )
+    }
+    await writeAudit(userId, 'lab.advance', `${orderId}:${row.status}`, stage)
+    return row
+  }
+  const cur = await p.query(`SELECT * FROM lab_orders WHERE id = $1 AND user_id = $2`, [orderId, userId])
+  if (!cur.rows.length) throw new Error('lab order not found')
+  const row = cur.rows[0]
+  const idx = LAB_FLOW.indexOf(row.status)
+  if (idx < 0 || idx >= LAB_FLOW.length - 1) throw new Error('cannot advance')
+  const next = LAB_FLOW[idx + 1]
+  const summary =
+    next === 'resulted' ? `${row.panel}: within expected range (pilot stub result)` : row.result_summary
+  const { rows } = await p.query(
+    `UPDATE lab_orders SET status = $1, result_summary = $2
+     WHERE id = $3 AND user_id = $4
+     RETURNING id, user_id, panel, country, status, result_summary, created_at`,
+    [next, summary, orderId, userId],
+  )
+  if (next === 'resulted') {
+    const state = await getState(userId, stage)
+    await saveState(
+      userId,
+      {
+        alerts: [
+          { id: Date.now(), text: `Lab result ready: ${row.panel}`, time: 'just now' },
+          ...(state.alerts || []),
+        ].slice(0, MAX_ALERTS),
+      },
+      stage,
+    )
+  }
+  await writeAudit(userId, 'lab.advance', `${orderId}:${next}`, stage)
+  return rows[0]
+}
+
+export async function listLabs(userId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) return memory.labs.filter((l) => l.stage === stage && l.userId === userId)
+  const { rows } = await p.query(
+    `SELECT id, user_id, panel, country, status, result_summary, created_at
+     FROM lab_orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+    [userId],
+  )
+  return rows
+}
+
+export async function getComplianceBundle(userId, stage = 'production') {
+  const [compliance, audit, membership] = await Promise.all([
+    getCompliance(userId, stage),
+    listAudit(userId, stage, 20),
+    getMembership(userId, stage),
+  ])
+  return {
+    compliance,
+    audit,
+    membership: { ...membership, features: MEMBERSHIP_TIERS[membership.tier] },
+    posture: {
+      hipaa: Boolean(compliance.hipaaAck),
+      encryptionAtRestDeclared: Boolean(compliance.encryptionAck),
+      kyc: compliance.kycStatus,
+      aml: compliance.amlStatus,
+      fincenScaffold: Boolean(compliance.fincenReady),
+      note: 'Operational scaffolding only — not a formal HIPAA/SOC2/FinCEN certification.',
+    },
+  }
+}
+
 export async function getStoredData(userId, stage = 'production') {
-  const [state, chat, captures, appointments, medications, links, pharmacyOrders] = await Promise.all([
+  const [
+    state,
+    chat,
+    captures,
+    appointments,
+    medications,
+    links,
+    pharmacyOrders,
+    membership,
+    compliance,
+    telehealth,
+    psychology,
+    labs,
+    concierge,
+  ] = await Promise.all([
     getState(userId, stage),
     listChat(userId, 'patient', stage).then(async (messages) => {
       if (messages.length) return messages
@@ -977,6 +1514,12 @@ export async function getStoredData(userId, stage = 'production') {
     listMedications(userId, stage),
     listLinksForUser(userId, stage),
     listPharmacyOrders(userId, stage),
+    getMembership(userId, stage),
+    getCompliance(userId, stage),
+    listTelehealth(userId, stage),
+    listPsychology(userId, stage),
+    listLabs(userId, stage),
+    listConcierge(userId, stage),
   ])
 
   return {
@@ -993,6 +1536,12 @@ export async function getStoredData(userId, stage = 'production') {
     medications,
     links,
     pharmacyOrders,
+    membership,
+    compliance,
+    telehealth,
+    psychology,
+    labs,
+    concierge,
     counts: {
       reminders: state.reminders?.length ?? 0,
       alerts: state.alerts?.length ?? 0,
@@ -1002,6 +1551,10 @@ export async function getStoredData(userId, stage = 'production') {
       medications: medications.length,
       links: links.length,
       pharmacyOrders: pharmacyOrders.length,
+      telehealth: telehealth.length,
+      psychology: psychology.length,
+      labs: labs.length,
+      concierge: concierge.length,
     },
   }
 }

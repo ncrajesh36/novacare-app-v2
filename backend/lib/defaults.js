@@ -35,3 +35,10 @@ export const MAX_CAPTURE_NOTE = 240
 export const WRITE_RATE_LIMIT = 30
 export const WRITE_RATE_WINDOW_MS = 60_000
 
+export const MEMBERSHIP_TIERS = {
+  essential: { maxBeneficiaries: 1, esim: false, telehealth: false, psychology: false, concierge: false },
+  core: { maxBeneficiaries: 1, esim: true, telehealth: false, psychology: false, concierge: false },
+  total: { maxBeneficiaries: 1, esim: true, telehealth: true, psychology: true, concierge: false },
+  family: { maxBeneficiaries: 3, esim: true, telehealth: true, psychology: true, concierge: true },
+}
+

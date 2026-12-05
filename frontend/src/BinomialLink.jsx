@@ -95,8 +95,8 @@ export default function BinomialLink({ role = 'patient' }) {
       </div>
       <p className="text-xs text-gray-500">
         {role === 'sponsor'
-          ? 'Create an invite code for your family member in Guatemala or El Salvador.'
-          : 'Enter the invite code from your overseas sponsor to share adherence.'}
+          ? 'Create an invite for family in Guatemala or El Salvador. Family Core allows up to 3 beneficiaries.'
+          : 'Enter the invite code from your overseas sponsor to share adherence (código de invitación).'}
       </p>
 
       {role === 'sponsor' ? (

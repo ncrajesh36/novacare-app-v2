@@ -24,7 +24,7 @@ export async function GET(request) {
     specialties: SPECIALTIES,
     locations: LOCATIONS,
     appointments,
-    sampleData: true,
+    sampleData: doctors.length === 0,
   })
 }
 

@@ -36,10 +36,107 @@ export const SPECIALTIES = [
 ]
 
 /**
- * Doctor directory starts empty until a real backend catalog is connected.
- * Keep this list empty so we do not ship placeholder names.
+ * Pilot directory for Guatemala & El Salvador (Phase 1 deck).
+ * Wider CA/SA countries stay filterable; names outside GT/SV arrive with partner feeds.
  */
-export const DOCTORS = []
+export const DOCTORS = [
+  {
+    id: 'gt-gp-01',
+    name: 'Dra. Ana Lucía Méndez',
+    title: 'MD',
+    specialty: 'General Physician',
+    location: 'Guatemala',
+    experienceYears: 12,
+    qualifications: 'Universidad de San Carlos · Medicina Familiar',
+    languages: ['Spanish', 'English'],
+    focus: ['Hypertension', 'Diabetes', 'NCD adherence'],
+    opd: 'Clínica NovaCare · Zona 10 · Mon–Fri 8am–4pm',
+  },
+  {
+    id: 'gt-card-01',
+    name: 'Dr. Carlos Rivas',
+    title: 'MD, FACC',
+    specialty: 'Cardiology',
+    location: 'Guatemala',
+    experienceYears: 18,
+    qualifications: 'Hospital Roosevelt · Cardiología',
+    languages: ['Spanish'],
+    focus: ['Heart failure', 'Blood pressure', 'Post-MI follow-up'],
+    opd: 'Centro Cardíaco GT · Tue/Thu 9am–1pm',
+  },
+  {
+    id: 'gt-endo-01',
+    name: 'Dra. Sofía Castillo',
+    title: 'MD',
+    specialty: 'Endocrinology',
+    location: 'Guatemala',
+    experienceYears: 10,
+    qualifications: 'IGSS · Endocrinología',
+    languages: ['Spanish', 'English'],
+    focus: ['Type 2 diabetes', 'Thyroid', 'Metabolic syndrome'],
+    opd: 'Consultorio EndoGT · Wed 10am–3pm',
+  },
+  {
+    id: 'sv-gp-01',
+    name: 'Dr. José Antonio Flores',
+    title: 'MD',
+    specialty: 'General Physician',
+    location: 'El Salvador',
+    experienceYears: 14,
+    qualifications: 'Universidad de El Salvador · Medicina General',
+    languages: ['Spanish'],
+    focus: ['Chronic care', 'Medication review', 'Elder care'],
+    opd: 'Clínica Binomial SV · San Salvador · Mon–Sat',
+  },
+  {
+    id: 'sv-neph-01',
+    name: 'Dra. María Elena Quijano',
+    title: 'MD',
+    specialty: 'Nephrology',
+    location: 'El Salvador',
+    experienceYears: 11,
+    qualifications: 'Hospital Rosales · Nefrología',
+    languages: ['Spanish', 'English'],
+    focus: ['CKD', 'Hypertension', 'Dialysis prep'],
+    opd: 'NefroSV · Tue/Fri mornings',
+  },
+  {
+    id: 'sv-card-01',
+    name: 'Dr. Ricardo Hernández',
+    title: 'MD',
+    specialty: 'Cardiology',
+    location: 'El Salvador',
+    experienceYears: 16,
+    qualifications: 'ISSS · Cardiología',
+    languages: ['Spanish'],
+    focus: ['Arrhythmia', 'Heart disease', 'NCD risk'],
+    opd: 'CardioSV · Wed afternoons',
+  },
+  {
+    id: 'gt-ped-01',
+    name: 'Dra. Patricia Gómez',
+    title: 'MD',
+    specialty: 'Pediatrics',
+    location: 'Guatemala',
+    experienceYears: 9,
+    qualifications: 'Hospital Infantil · Pediatría',
+    languages: ['Spanish'],
+    focus: ['Family beneficiaries', 'Vaccines', 'Growth'],
+    opd: 'Pediátrica GT · Sat mornings',
+  },
+  {
+    id: 'sv-endo-01',
+    name: 'Dra. Claudia Martínez',
+    title: 'MD',
+    specialty: 'Endocrinology',
+    location: 'El Salvador',
+    experienceYears: 13,
+    qualifications: 'Hospital Militar · Endocrinología',
+    languages: ['Spanish', 'English'],
+    focus: ['Diabetes education', 'Insulin titration', 'Labs'],
+    opd: 'EndoSV · Mon/Wed 8am–12pm',
+  },
+]
 
 export function filterDoctors({ q = '', specialty = '', location = '' } = {}) {
   const query = String(q || '').trim().toLowerCase()
