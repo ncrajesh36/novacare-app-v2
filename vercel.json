@@ -1,6 +1,7 @@
 {
   "rewrites": [
     { "source": "/api/pharmacy", "destination": "/api/tokens?kind=pharmacy" },
+    { "source": "/api/remittance", "destination": "/api/tokens?kind=remittance" },
     { "source": "/api/compliance", "destination": "/api/account?kind=compliance" },
     { "source": "/api/membership", "destination": "/api/account?kind=membership" },
     { "source": "/api/telehealth", "destination": "/api/care?kind=telehealth" },

@@ -28,6 +28,16 @@ export function tooManyRequests(retryAfterSec = 60) {
   )
 }
 
+/** Reject non-JSON state-changing bodies (CSRF hardening for cookie-auth hosts). */
+export function requireJsonContentType(request) {
+  const raw = request.headers.get('content-type') || ''
+  const type = raw.split(';')[0].trim().toLowerCase()
+  if (type !== 'application/json') {
+    return badRequest('Content-Type must be application/json')
+  }
+  return null
+}
+
 /** @returns {Promise<{ identity: object, userId: string, stage: string } | Response>} */
 export async function requireViewer(request) {
   const identity = await requireIdentity(request)
@@ -57,7 +67,7 @@ export async function requireViewer(request) {
 }
 
 /**
- * Parse JSON with a hard body-size cap.
+ * Parse JSON with a hard body-size cap (streams when possible; rejects oversized bodies).
  * @returns {Promise<object | null | Response>}
  */
 export async function readJson(request, maxBytes = MAX_BODY_BYTES) {
@@ -68,12 +78,44 @@ export async function readJson(request, maxBytes = MAX_BODY_BYTES) {
     if (length > maxBytes) return payloadTooLarge()
   }
 
-  const buffer = await request.arrayBuffer()
-  if (buffer.byteLength > maxBytes) return payloadTooLarge()
-  if (buffer.byteLength === 0) return null
+  const reader = request.body?.getReader?.()
+  if (!reader) {
+    const buffer = await request.arrayBuffer()
+    if (buffer.byteLength > maxBytes) return payloadTooLarge()
+    if (buffer.byteLength === 0) return null
+    try {
+      return JSON.parse(new TextDecoder().decode(buffer))
+    } catch {
+      return null
+    }
+  }
 
+  const chunks = []
+  let total = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      try {
+        await reader.cancel()
+      } catch {
+        // ignore cancel errors
+      }
+      return payloadTooLarge()
+    }
+    chunks.push(value)
+  }
+
+  if (total === 0) return null
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
   try {
-    return JSON.parse(new TextDecoder().decode(buffer))
+    return JSON.parse(new TextDecoder().decode(merged))
   } catch {
     return null
   }

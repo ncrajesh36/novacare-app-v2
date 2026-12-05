@@ -23,5 +23,7 @@ These were reported by Cursor’s publish security review in recent versions. Fi
 - `/api/compliance` stores KYC/AML status, FinCEN readiness flag, HIPAA/encryption acknowledgements
 - `/api/compliance` writes append to `audit_events`
 - Declared posture is **operational scaffolding only** — not HIPAA, SOC2, or FinCEN certification
+- Sponsor funding uses `/api/remittance` (not raw ledger credit); transfers ≥ $100 require verified KYC/AML + FinCEN flag
+- State-changing token/remittance POSTs require `Content-Type: application/json`
 
 Do not treat this page as a substitute for a formal security audit.
