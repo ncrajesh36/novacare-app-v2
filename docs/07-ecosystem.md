@@ -23,6 +23,9 @@ Cross-border **chronic disease & adherence** platform for **Patient–Sponsor bi
 | Talk / specialty path | Existing specialty → country → requested appointment flow |
 | Patient–Sponsor link | Invite codes (`/api/links`) + sponsor binomial overview (`/api/binomial`) |
 | Escalation on open doses | Missed/open reminders fan out to linked sponsors + escalation feed |
+| OCR + Spanish voice NLP | On-device Tesseract OCR + `/api/parse` clinical parsers + Web Speech (es-GT) |
+| HealthToken ledger | `/api/tokens` credits + ledger history |
+| Pharmacy fulfillment | `/api/pharmacy` token-debit orders for GT/SV meds |
 
 ## Roadmap (deck) — not all shipped yet
 

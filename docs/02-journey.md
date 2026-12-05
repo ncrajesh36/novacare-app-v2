@@ -58,3 +58,4 @@ Chronological record of major work on NovaCare (newest items at the bottom withi
 - Reframed wallet as **HealthTokens**, added Pharmacy + Membership plan screens
 - Sponsor home shows linked adherence and escalation messaging for GT/SV pilots
 - Added real **invite-code linking** between Patient and Sponsor plus missed-dose **escalation events** that sync into the sponsor alert feed
+- Added **on-device OCR** (Tesseract), Spanish voice capture, clinical `/api/parse`, HealthToken **ledger**, and **pharmacy order** debit flow

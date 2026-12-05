@@ -33,6 +33,8 @@ const memory = {
   medications: new Map(),
   links: [],
   escalations: [],
+  tokenLedger: [],
+  pharmacyOrders: [],
   nextId: 1,
 }
 
@@ -824,8 +826,146 @@ export async function getBinomialOverview(sponsorUserId, stage = 'production') {
   }
 }
 
+export async function creditTokens(userId, amount, reason = 'sponsor_funding', stage = 'production') {
+  const value = Number(amount)
+  if (!Number.isFinite(value) || value <= 0) throw new Error('amount must be positive')
+  const p = await ensureSchema()
+  if (!p) {
+    const row = {
+      id: nextMemoryId(),
+      userId,
+      direction: 'credit',
+      amount: value,
+      reason,
+      createdAt: new Date().toISOString(),
+      stage,
+    }
+    memory.tokenLedger.unshift(row)
+    const state = await getState(userId, stage)
+    await saveState(userId, { balance: Number(state.balance || 0) + value }, stage)
+    return row
+  }
+  await p.query('BEGIN')
+  try {
+    const { rows } = await p.query(
+      `INSERT INTO token_ledger (user_id, direction, amount, reason)
+       VALUES ($1, 'credit', $2, $3)
+       RETURNING id, user_id, direction, amount, reason, created_at`,
+      [userId, value, reason],
+    )
+    const state = await getState(userId, stage)
+    await saveState(userId, { balance: Number(state.balance || 0) + value }, stage)
+    await p.query('COMMIT')
+    return rows[0]
+  } catch (err) {
+    await p.query('ROLLBACK')
+    throw err
+  }
+}
+
+export async function listTokenLedger(userId, stage = 'production', limit = 20) {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.tokenLedger
+      .filter((r) => r.stage === stage && r.userId === userId)
+      .slice(0, limit)
+  }
+  const { rows } = await p.query(
+    `SELECT id, user_id, direction, amount, reason, created_at
+     FROM token_ledger WHERE user_id = $1
+     ORDER BY created_at DESC, id DESC LIMIT $2`,
+    [userId, limit],
+  )
+  return rows
+}
+
+export async function createPharmacyOrder(
+  userId,
+  { medication, country = 'Guatemala', tokensCost = 25, note = '' },
+  stage = 'production',
+) {
+  const med = String(medication || '').trim().slice(0, 120)
+  if (!med) throw new Error('medication required')
+  const cost = Number(tokensCost)
+  if (!Number.isFinite(cost) || cost < 0) throw new Error('invalid token cost')
+
+  const state = await getState(userId, stage)
+  const balance = Number(state.balance || 0)
+  if (balance < cost) throw new Error('insufficient HealthTokens')
+
+  const p = await ensureSchema()
+  const status = cost > 0 ? 'funded' : 'requested'
+
+  if (!p) {
+    await saveState(userId, { balance: balance - cost }, stage)
+    if (cost > 0) {
+      memory.tokenLedger.unshift({
+        id: nextMemoryId(),
+        userId,
+        direction: 'debit',
+        amount: cost,
+        reason: `pharmacy:${med}`,
+        createdAt: new Date().toISOString(),
+        stage,
+      })
+    }
+    const row = {
+      id: nextMemoryId(),
+      userId,
+      medication: med,
+      country: String(country).slice(0, 64),
+      tokensCost: cost,
+      status,
+      note: String(note || '').slice(0, 240),
+      createdAt: new Date().toISOString(),
+      stage,
+    }
+    memory.pharmacyOrders.unshift(row)
+    return row
+  }
+
+  await p.query('BEGIN')
+  try {
+    if (cost > 0) {
+      await p.query(
+        `INSERT INTO token_ledger (user_id, direction, amount, reason)
+         VALUES ($1, 'debit', $2, $3)`,
+        [userId, cost, `pharmacy:${med}`],
+      )
+      await saveState(userId, { balance: balance - cost }, stage)
+    }
+    const { rows } = await p.query(
+      `INSERT INTO pharmacy_orders (user_id, medication, country, tokens_cost, status, note)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, user_id, medication, country, tokens_cost, status, note, created_at`,
+      [userId, med, String(country).slice(0, 64), cost, status, String(note || '').slice(0, 240)],
+    )
+    await p.query('COMMIT')
+    return rows[0]
+  } catch (err) {
+    await p.query('ROLLBACK')
+    throw err
+  }
+}
+
+export async function listPharmacyOrders(userId, stage = 'production', limit = 20) {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.pharmacyOrders
+      .filter((r) => r.stage === stage && r.userId === userId)
+      .slice(0, limit)
+  }
+  const { rows } = await p.query(
+    `SELECT id, user_id, medication, country, tokens_cost, status, note, created_at
+     FROM pharmacy_orders WHERE user_id = $1
+     ORDER BY created_at DESC, id DESC LIMIT $2`,
+    [userId, limit],
+  )
+  return rows
+}
+
 export async function getStoredData(userId, stage = 'production') {
-  const [state, chat, captures, appointments, medications, links] = await Promise.all([
+  const [state, chat, captures, appointments, medications, links, pharmacyOrders] = await Promise.all([
     getState(userId, stage),
     listChat(userId, 'patient', stage).then(async (messages) => {
       if (messages.length) return messages
@@ -836,6 +976,7 @@ export async function getStoredData(userId, stage = 'production') {
     listAppointments(userId, stage),
     listMedications(userId, stage),
     listLinksForUser(userId, stage),
+    listPharmacyOrders(userId, stage),
   ])
 
   return {
@@ -851,6 +992,7 @@ export async function getStoredData(userId, stage = 'production') {
     appointments,
     medications,
     links,
+    pharmacyOrders,
     counts: {
       reminders: state.reminders?.length ?? 0,
       alerts: state.alerts?.length ?? 0,
@@ -859,6 +1001,7 @@ export async function getStoredData(userId, stage = 'production') {
       appointments: appointments.length,
       medications: medications.length,
       links: links.length,
+      pharmacyOrders: pharmacyOrders.length,
     },
   }
 }

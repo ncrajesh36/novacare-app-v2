@@ -1,49 +1,116 @@
-import { Package, Truck } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Package, Truck, Loader2 } from 'lucide-react'
+import { api } from './apiClient'
 
-const ORDERS = [
-  {
-    id: 'rx-1',
-    title: 'Losartan 50mg',
-    status: 'Ready for HealthToken checkout',
-    country: 'Guatemala',
-  },
-  {
-    id: 'rx-2',
-    title: 'Metformin 500mg',
-    status: 'Awaiting sponsor funding',
-    country: 'El Salvador',
-  },
+const CATALOG = [
+  { medication: 'Losartan 50mg', country: 'Guatemala', tokensCost: 25 },
+  { medication: 'Metformin 500mg', country: 'El Salvador', tokensCost: 20 },
+  { medication: 'Amlodipine 5mg', country: 'Guatemala', tokensCost: 18 },
 ]
 
-export default function Pharmacy({ tokens = 0 }) {
+export default function Pharmacy({ tokens = 0, onBalance }) {
+  const [orders, setOrders] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [tokenBalance, setTokenBalance] = useState(tokens)
+
+  const refresh = async () => {
+    try {
+      const [pharm, tok] = await Promise.all([api('/api/pharmacy'), api('/api/tokens')])
+      setOrders(pharm.orders || [])
+      setTokenBalance(tok.tokens ?? Math.round(tok.balance || 0))
+      if (typeof tok.balance === 'number') onBalance?.(tok.balance)
+    } catch {
+      // keep local
+    }
+  }
+
+  useEffect(() => {
+    refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokens])
+
+  const order = async (item) => {
+    setBusy(true)
+    setError('')
+    try {
+      const data = await api('/api/pharmacy', {
+        method: 'POST',
+        body: JSON.stringify(item),
+      })
+      setOrders((prev) => [data.order, ...prev])
+      await refresh()
+    } catch (err) {
+      setError(err?.message || 'Order failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-500">
-        Embedded pharmacy channel — prescriptions route to allied B2B pharmacies for home delivery.
-        Fulfillment will sync into adherence logs when pharmacy APIs connect.
+        Embedded pharmacy channel — spend HealthTokens to request home delivery from allied
+        partners in Guatemala and El Salvador.
       </p>
 
       <div className="rounded-2xl bg-teal-50 border border-teal-100 px-4 py-3 text-sm text-teal-900">
-        Available HealthTokens: <span className="font-semibold">{tokens}</span>
+        Available HealthTokens: <span className="font-semibold">{tokenBalance}</span>
       </div>
 
-      <ul className="space-y-2">
-        {ORDERS.map((order) => (
-          <li
-            key={order.id}
-            className="rounded-2xl border border-gray-200 px-3 py-3 flex items-start gap-3"
+      <div className="space-y-2">
+        <h2 className="text-sm font-semibold text-gray-800">Request fulfillment</h2>
+        {CATALOG.map((item) => (
+          <button
+            key={item.medication}
+            type="button"
+            disabled={busy}
+            onClick={() => order(item)}
+            className="w-full rounded-2xl border border-gray-200 px-3 py-3 text-left disabled:opacity-60"
           >
-            <Package size={18} className="mt-0.5 text-teal-700 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-gray-900">{order.title}</p>
-              <p className="text-xs text-gray-500 mt-0.5">{order.country}</p>
-              <p className="text-xs text-teal-700 mt-1 flex items-center gap-1">
-                <Truck size={12} /> {order.status}
-              </p>
+            <div className="flex items-start gap-3">
+              <Package size={18} className="mt-0.5 text-teal-700 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-gray-900">{item.medication}</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {item.country} · {item.tokensCost} tokens
+                </p>
+              </div>
             </div>
-          </li>
+          </button>
         ))}
-      </ul>
+      </div>
+
+      {error && <p className="text-xs text-red-600">{error}</p>}
+      {busy && (
+        <p className="flex items-center gap-1 text-xs text-gray-400">
+          <Loader2 size={12} className="animate-spin" /> Routing to pharmacy…
+        </p>
+      )}
+
+      {orders.length > 0 && (
+        <div>
+          <h2 className="text-sm font-semibold text-gray-800 mb-2">Orders</h2>
+          <ul className="space-y-2">
+            {orders.slice(0, 6).map((o) => (
+              <li
+                key={o.id}
+                className="rounded-2xl border border-gray-200 px-3 py-3 flex items-start gap-3"
+              >
+                <Truck size={16} className="mt-0.5 text-teal-700 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-900">
+                    {o.medication}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {o.country} · {o.status} · {Number(o.tokens_cost ?? o.tokensCost ?? 0)} tokens
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }

@@ -10,6 +10,9 @@ const ROUTES = {
   '/api/doctors': '../api/doctors.js',
   '/api/links': '../api/links.js',
   '/api/binomial': '../api/binomial.js',
+  '/api/parse': '../api/parse.js',
+  '/api/tokens': '../api/tokens.js',
+  '/api/pharmacy': '../api/pharmacy.js',
 }
 
 async function toWebRequest(req, url) {

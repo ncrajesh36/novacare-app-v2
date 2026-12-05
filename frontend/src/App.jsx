@@ -126,9 +126,15 @@ function App() {
     })
   }
 
-  const topUp = (amount) => {
-    setBalance((prev) => prev + amount)
-    pushAlert(`Sponsor funded $${amount} → HealthTokens`)
+  const topUp = (amount, nextBalance, opts = {}) => {
+    if (typeof nextBalance === 'number') {
+      setBalance(nextBalance)
+    } else if (amount > 0) {
+      setBalance((prev) => prev + amount)
+    }
+    if (!opts.silent && amount > 0) {
+      pushAlert(`Sponsor funded $${amount} → HealthTokens`)
+    }
   }
 
   const patientTabs = [
@@ -270,7 +276,10 @@ function App() {
               {sponsorTab === 'pharmacy' && (
                 <>
                   <h1 className="text-2xl font-bold text-gray-900 mb-4">Pharmacy</h1>
-                  <Pharmacy tokens={Math.round(balance)} />
+                  <Pharmacy
+                    tokens={Math.round(balance)}
+                    onBalance={(next) => setBalance(next)}
+                  />
                 </>
               )}
               {sponsorTab === 'plans' && (
