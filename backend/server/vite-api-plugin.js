@@ -12,13 +12,13 @@ const ROUTES = {
   '/api/binomial': '../api/binomial.js',
   '/api/parse': '../api/parse.js',
   '/api/tokens': '../api/tokens.js',
-  '/api/pharmacy': '../api/pharmacy.js',
-  '/api/compliance': '../api/compliance.js',
-  '/api/membership': '../api/membership.js',
-  '/api/telehealth': '../api/telehealth.js',
-  '/api/psychology': '../api/psychology.js',
-  '/api/concierge': '../api/concierge.js',
-  '/api/labs': '../api/labs.js',
+  '/api/pharmacy': '../api/tokens.js',
+  '/api/compliance': '../api/account.js',
+  '/api/membership': '../api/account.js',
+  '/api/telehealth': '../api/care.js',
+  '/api/psychology': '../api/care.js',
+  '/api/concierge': '../api/care.js',
+  '/api/labs': '../api/care.js',
 }
 
 async function toWebRequest(req, url) {
