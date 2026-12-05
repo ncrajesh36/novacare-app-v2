@@ -22,6 +22,7 @@ import InstallBanner from './InstallBanner'
 import SponsorDashboard from './SponsorDashboard'
 import Membership from './Membership'
 import Pharmacy from './Pharmacy'
+import BinomialLink from './BinomialLink'
 import { api } from './apiClient'
 
 const FALLBACK_REMINDERS = [
@@ -209,6 +210,9 @@ function App() {
                     Hypertension &amp; diabetes reminders — confirmed doses sync to your overseas
                     sponsor.
                   </p>
+                  <div className="mb-4">
+                    <BinomialLink role="patient" />
+                  </div>
                   <ReminderList reminders={reminders} onToggle={toggleReminder} />
                 </>
               )}

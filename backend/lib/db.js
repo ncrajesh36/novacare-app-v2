@@ -31,7 +31,43 @@ const memory = {
   captures: new Map(),
   appointments: new Map(),
   medications: new Map(),
+  links: [],
+  escalations: [],
   nextId: 1,
+}
+
+function makeInviteCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let code = ''
+  for (let i = 0; i < 6; i += 1) {
+    code += alphabet[Math.floor(Math.random() * alphabet.length)]
+  }
+  return code
+}
+
+function mapLink(row) {
+  return {
+    id: Number(row.id),
+    inviteCode: row.invite_code ?? row.inviteCode,
+    sponsorUserId: row.sponsor_user_id ?? row.sponsorUserId,
+    patientUserId: row.patient_user_id ?? row.patientUserId ?? null,
+    status: row.status,
+    createdAt: row.created_at || row.createdAt,
+    linkedAt: row.linked_at || row.linkedAt || null,
+  }
+}
+
+function mapEscalation(row) {
+  return {
+    id: Number(row.id),
+    patientUserId: row.patient_user_id ?? row.patientUserId,
+    sponsorUserId: row.sponsor_user_id ?? row.sponsorUserId,
+    kind: row.kind,
+    message: row.message,
+    reminderLabel: row.reminder_label ?? row.reminderLabel ?? null,
+    createdAt: row.created_at || row.createdAt,
+    acknowledged: Boolean(row.acknowledged),
+  }
 }
 
 function nextMemoryId() {
@@ -66,7 +102,8 @@ function getPool() {
 async function ensureSchema() {
   const p = getPool()
   if (!p || schemaReady) return p
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  // backend/lib → repo root
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
   const migrationsDir = path.join(root, 'database', 'migrations')
   const files = fs
     .readdirSync(migrationsDir)
@@ -509,8 +546,286 @@ export async function addMedication(
   return mapMedication(rows[0])
 }
 
+export async function createSponsorInvite(sponsorUserId, stage = 'production') {
+  const p = await ensureSchema()
+  let inviteCode = makeInviteCode()
+
+  if (!p) {
+    // Avoid collisions in memory mode.
+    while (memory.links.some((l) => l.inviteCode === inviteCode && l.status !== 'revoked')) {
+      inviteCode = makeInviteCode()
+    }
+    const row = {
+      id: nextMemoryId(),
+      inviteCode,
+      sponsorUserId,
+      patientUserId: null,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      linkedAt: null,
+      stage,
+    }
+    memory.links.unshift(row)
+    return mapLink(row)
+  }
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const { rows } = await p.query(
+        `INSERT INTO binomial_links (invite_code, sponsor_user_id, status)
+         VALUES ($1, $2, 'pending')
+         RETURNING id, invite_code, sponsor_user_id, patient_user_id, status, created_at, linked_at`,
+        [inviteCode, sponsorUserId],
+      )
+      return mapLink(rows[0])
+    } catch {
+      inviteCode = makeInviteCode()
+    }
+  }
+  throw new Error('could not create invite code')
+}
+
+export async function listLinksForUser(userId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.links
+      .filter(
+        (l) =>
+          l.stage === stage &&
+          l.status !== 'revoked' &&
+          (l.sponsorUserId === userId || l.patientUserId === userId),
+      )
+      .map(mapLink)
+  }
+  const { rows } = await p.query(
+    `SELECT id, invite_code, sponsor_user_id, patient_user_id, status, created_at, linked_at
+     FROM binomial_links
+     WHERE status <> 'revoked'
+       AND (sponsor_user_id = $1 OR patient_user_id = $1)
+     ORDER BY created_at DESC`,
+    [userId],
+  )
+  return rows.map(mapLink)
+}
+
+export async function joinWithInviteCode(patientUserId, inviteCode, stage = 'production') {
+  const code = String(inviteCode || '')
+    .trim()
+    .toUpperCase()
+  if (!code) throw new Error('invite code required')
+
+  const p = await ensureSchema()
+  if (!p) {
+    const link = memory.links.find(
+      (l) => l.stage === stage && l.inviteCode === code && l.status === 'pending',
+    )
+    if (!link) throw new Error('invalid or used invite code')
+    link.patientUserId = patientUserId
+    link.status = 'active'
+    link.linkedAt = new Date().toISOString()
+    return mapLink(link)
+  }
+
+  const { rows } = await p.query(
+    `UPDATE binomial_links
+     SET patient_user_id = $1,
+         status = 'active',
+         linked_at = NOW()
+     WHERE invite_code = $2
+       AND status = 'pending'
+       AND patient_user_id IS NULL
+     RETURNING id, invite_code, sponsor_user_id, patient_user_id, status, created_at, linked_at`,
+    [patientUserId, code],
+  )
+  if (!rows.length) throw new Error('invalid or used invite code')
+  return mapLink(rows[0])
+}
+
+export async function revokeLink(userId, linkId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    const link = memory.links.find((l) => l.id === Number(linkId) && l.stage === stage)
+    if (!link) throw new Error('link not found')
+    if (link.sponsorUserId !== userId && link.patientUserId !== userId) {
+      throw new Error('not allowed')
+    }
+    link.status = 'revoked'
+    return mapLink(link)
+  }
+
+  const { rows } = await p.query(
+    `UPDATE binomial_links
+     SET status = 'revoked'
+     WHERE id = $1
+       AND (sponsor_user_id = $2 OR patient_user_id = $2)
+     RETURNING id, invite_code, sponsor_user_id, patient_user_id, status, created_at, linked_at`,
+    [linkId, userId],
+  )
+  if (!rows.length) throw new Error('link not found')
+  return mapLink(rows[0])
+}
+
+export async function listActiveSponsorsForPatient(patientUserId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.links
+      .filter((l) => l.stage === stage && l.status === 'active' && l.patientUserId === patientUserId)
+      .map(mapLink)
+  }
+  const { rows } = await p.query(
+    `SELECT id, invite_code, sponsor_user_id, patient_user_id, status, created_at, linked_at
+     FROM binomial_links
+     WHERE status = 'active' AND patient_user_id = $1`,
+    [patientUserId],
+  )
+  return rows.map(mapLink)
+}
+
+export async function listActivePatientsForSponsor(sponsorUserId, stage = 'production') {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.links
+      .filter((l) => l.stage === stage && l.status === 'active' && l.sponsorUserId === sponsorUserId)
+      .map(mapLink)
+  }
+  const { rows } = await p.query(
+    `SELECT id, invite_code, sponsor_user_id, patient_user_id, status, created_at, linked_at
+     FROM binomial_links
+     WHERE status = 'active' AND sponsor_user_id = $1`,
+    [sponsorUserId],
+  )
+  return rows.map(mapLink)
+}
+
+export async function addEscalation(
+  { patientUserId, sponsorUserId, kind = 'missed_dose', message, reminderLabel = null },
+  stage = 'production',
+) {
+  const p = await ensureSchema()
+  if (!p) {
+    const row = {
+      id: nextMemoryId(),
+      patientUserId,
+      sponsorUserId,
+      kind,
+      message,
+      reminderLabel,
+      createdAt: new Date().toISOString(),
+      acknowledged: false,
+      stage,
+    }
+    memory.escalations.unshift(row)
+    memory.escalations = memory.escalations.slice(0, 200)
+    return mapEscalation(row)
+  }
+  const { rows } = await p.query(
+    `INSERT INTO escalation_events (patient_user_id, sponsor_user_id, kind, message, reminder_label)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, patient_user_id, sponsor_user_id, kind, message, reminder_label, created_at, acknowledged`,
+    [patientUserId, sponsorUserId, kind, message, reminderLabel],
+  )
+  return mapEscalation(rows[0])
+}
+
+export async function listEscalationsForSponsor(sponsorUserId, stage = 'production', limit = 50) {
+  const p = await ensureSchema()
+  if (!p) {
+    return memory.escalations
+      .filter((e) => e.stage === stage && e.sponsorUserId === sponsorUserId)
+      .slice(0, limit)
+      .map(mapEscalation)
+  }
+  const { rows } = await p.query(
+    `SELECT id, patient_user_id, sponsor_user_id, kind, message, reminder_label, created_at, acknowledged
+     FROM escalation_events
+     WHERE sponsor_user_id = $1
+     ORDER BY created_at DESC, id DESC
+     LIMIT $2`,
+    [sponsorUserId, limit],
+  )
+  return rows.map(mapEscalation)
+}
+
+/**
+ * When a patient has open (not done) reminders, notify linked sponsors.
+ * Creates at most one "open_misses" escalation per evaluation burst for the current open set.
+ */
+export async function evaluateAdherenceEscalations(patientUserId, reminders, stage = 'production') {
+  const open = (reminders || []).filter((r) => !r.done)
+  if (!open.length) return []
+
+  const links = await listActiveSponsorsForPatient(patientUserId, stage)
+  if (!links.length) return []
+
+  const labels = open.map((r) => r.label).join(', ')
+  const kind = open.length >= 2 ? 'streak_miss' : 'missed_dose'
+  const message =
+    open.length >= 2
+      ? `Escalation: ${open.length} open adherence items (${labels}). Check in before this becomes urgent.`
+      : `Missed / open dose: ${labels}. Patient has not confirmed yet.`
+
+  const created = []
+  for (const link of links) {
+    const event = await addEscalation(
+      {
+        patientUserId,
+        sponsorUserId: link.sponsorUserId,
+        kind,
+        message,
+        reminderLabel: open[0]?.label || null,
+      },
+      stage,
+    )
+    created.push(event)
+
+    // Also mirror into sponsor alerts list for the existing Alerts UI.
+    const sponsorState = await getState(link.sponsorUserId, stage)
+    const nextAlerts = [
+      { id: Date.now() + created.length, text: message, time: 'just now' },
+      ...(sponsorState.alerts || []),
+    ].slice(0, MAX_ALERTS)
+    await saveState(link.sponsorUserId, { alerts: nextAlerts }, stage)
+  }
+  return created
+}
+
+export async function getBinomialOverview(sponsorUserId, stage = 'production') {
+  const links = await listLinksForUser(sponsorUserId, stage)
+  const asSponsor = links.filter((l) => l.sponsorUserId === sponsorUserId)
+  const active = asSponsor.filter((l) => l.status === 'active' && l.patientUserId)
+  const pending = asSponsor.filter((l) => l.status === 'pending')
+  const escalations = await listEscalationsForSponsor(sponsorUserId, stage, 20)
+
+  const patients = []
+  for (const link of active) {
+    const state = await getState(link.patientUserId, stage)
+    const reminders = state.reminders || []
+    const total = reminders.length
+    const done = reminders.filter((r) => r.done).length
+    patients.push({
+      linkId: link.id,
+      patientUserId: link.patientUserId,
+      selfLink: link.patientUserId === sponsorUserId,
+      reminders,
+      alerts: (state.alerts || []).slice(0, 5),
+      total,
+      done,
+      missed: Math.max(0, total - done),
+      adherence: total ? Math.round((done / total) * 100) : 0,
+    })
+  }
+
+  return {
+    links: asSponsor,
+    pending,
+    patients,
+    escalations,
+    sampleData: !usingDatabase(),
+  }
+}
+
 export async function getStoredData(userId, stage = 'production') {
-  const [state, chat, captures, appointments, medications] = await Promise.all([
+  const [state, chat, captures, appointments, medications, links] = await Promise.all([
     getState(userId, stage),
     listChat(userId, 'patient', stage).then(async (messages) => {
       if (messages.length) return messages
@@ -520,6 +835,7 @@ export async function getStoredData(userId, stage = 'production') {
     listCaptures(userId, stage),
     listAppointments(userId, stage),
     listMedications(userId, stage),
+    listLinksForUser(userId, stage),
   ])
 
   return {
@@ -534,6 +850,7 @@ export async function getStoredData(userId, stage = 'production') {
     captures,
     appointments,
     medications,
+    links,
     counts: {
       reminders: state.reminders?.length ?? 0,
       alerts: state.alerts?.length ?? 0,
@@ -541,6 +858,7 @@ export async function getStoredData(userId, stage = 'production') {
       captures: captures.length,
       appointments: appointments.length,
       medications: medications.length,
+      links: links.length,
     },
   }
 }

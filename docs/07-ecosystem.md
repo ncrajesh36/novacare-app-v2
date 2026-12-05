@@ -21,6 +21,8 @@ Cross-border **chronic disease & adherence** platform for **Patient–Sponsor bi
 | Membership tiers | Sponsor **Plans** tab (Essential / Core / Total Core / Family Core) |
 | Find care in CA | Doctor country filters prioritize GT / SV |
 | Talk / specialty path | Existing specialty → country → requested appointment flow |
+| Patient–Sponsor link | Invite codes (`/api/links`) + sponsor binomial overview (`/api/binomial`) |
+| Escalation on open doses | Missed/open reminders fan out to linked sponsors + escalation feed |
 
 ## Roadmap (deck) — not all shipped yet
 

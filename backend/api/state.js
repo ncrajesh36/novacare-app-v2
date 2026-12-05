@@ -1,4 +1,4 @@
-import { getState, saveState } from '../lib/db.js'
+import { evaluateAdherenceEscalations, getState, saveState } from '../lib/db.js'
 import { badRequest, json, readJson, requireViewer } from '../lib/http.js'
 import { sanitizeAlerts, sanitizeBalance, sanitizeReminders } from '../lib/validateState.js'
 
@@ -43,6 +43,21 @@ export async function PUT(request) {
     return badRequest('No valid fields to update')
   }
 
+  const before = patch.reminders ? await getState(viewer.userId, viewer.stage) : null
   const state = await saveState(viewer.userId, patch, viewer.stage)
+
+  // Escalate only when open adherence items stay the same or grow (not when the patient improves).
+  if (patch.reminders && before) {
+    const beforeOpen = (before.reminders || []).filter((r) => !r.done).length
+    const afterOpen = (state.reminders || []).filter((r) => !r.done).length
+    if (afterOpen > 0 && afterOpen >= beforeOpen) {
+      try {
+        await evaluateAdherenceEscalations(viewer.userId, state.reminders, viewer.stage)
+      } catch {
+        // Never block the patient save on escalation fan-out.
+      }
+    }
+  }
+
   return json(state)
 }

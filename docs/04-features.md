@@ -12,7 +12,7 @@
 
 | Tab | What users do |
 | --- | --- |
-| Home | NCD adherence reminders (hypertension / diabetes) |
+| Home | NCD adherence reminders + join sponsor invite code |
 | Capture | Photo OCR (BP, glucose, Rx) + voice NLP demos |
 | Doctors | Search specialty/country; book when doctors exist |
 | Reminders | Full reminder list |
@@ -23,7 +23,7 @@
 
 | Tab | What users do |
 | --- | --- |
-| Home | Linked adherence %, escalation, live alerts |
+| Home | Create invite, linked adherence %, escalation feed, live alerts |
 | Alerts | Full family alert list |
 | Tokens | USD funding → HealthTokens |
 | Pharmacy | Allied pharmacy fulfillment stubs |
