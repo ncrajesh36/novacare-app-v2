@@ -138,19 +138,48 @@ async function ensureSchema() {
     )
     if (rows.length) continue
     const sql = fs.readFileSync(path.join(migrationsDir, filename), 'utf8')
-    await p.query('BEGIN')
+    const client = await p.connect()
     try {
-      await p.query(sql)
-      await p.query(`INSERT INTO schema_migrations (filename) VALUES ($1)`, [filename])
-      await p.query('COMMIT')
+      await client.query('BEGIN')
+      await client.query(sql)
+      await client.query(`INSERT INTO schema_migrations (filename) VALUES ($1)`, [filename])
+      await client.query('COMMIT')
     } catch (err) {
-      await p.query('ROLLBACK')
+      try {
+        await client.query('ROLLBACK')
+      } catch {
+        // ignore rollback errors
+      }
       throw err
+    } finally {
+      client.release()
     }
   }
 
   schemaReady = true
   return p
+}
+
+/** Run fn(client) inside a single-connection transaction. fn(null) when memory mode. */
+async function withTransaction(fn) {
+  const p = await ensureSchema()
+  if (!p) return fn(null)
+  const client = await p.connect()
+  try {
+    await client.query('BEGIN')
+    const result = await fn(client)
+    await client.query('COMMIT')
+    return result
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK')
+    } catch {
+      // ignore rollback errors
+    }
+    throw err
+  } finally {
+    client.release()
+  }
 }
 
 function memoryKey(userId, stage) {
@@ -189,8 +218,8 @@ function mapMedication(row) {
   }
 }
 
-export async function getState(userId, stage = 'production') {
-  const p = await ensureSchema()
+export async function getState(userId, stage = 'production', client = null) {
+  const p = client || (await ensureSchema())
   if (!p) {
     const key = memoryKey(userId, stage)
     if (!memory.state.has(key)) memory.state.set(key, defaultState())
@@ -220,8 +249,8 @@ export async function getState(userId, stage = 'production') {
   }
 }
 
-export async function saveState(userId, patch, stage = 'production') {
-  const current = await getState(userId, stage)
+export async function saveState(userId, patch, stage = 'production', client = null) {
+  const current = await getState(userId, stage, client)
   const next = {
     reminders: Array.isArray(patch.reminders)
       ? patch.reminders.slice(0, MAX_REMINDERS)
@@ -233,7 +262,7 @@ export async function saveState(userId, patch, stage = 'production') {
         : current.balance,
   }
 
-  const p = await ensureSchema()
+  const p = client || (await ensureSchema())
   if (!p) {
     memory.state.set(memoryKey(userId, stage), { ...next, sampleData: true })
     return { ...next, sampleData: true }
@@ -855,38 +884,32 @@ export async function getBinomialOverview(sponsorUserId, stage = 'production') {
 export async function creditTokens(userId, amount, reason = 'sponsor_funding', stage = 'production') {
   const value = Number(amount)
   if (!Number.isFinite(value) || value <= 0) throw new Error('amount must be positive')
-  const p = await ensureSchema()
-  if (!p) {
-    const row = {
-      id: nextMemoryId(),
-      userId,
-      direction: 'credit',
-      amount: value,
-      reason,
-      createdAt: new Date().toISOString(),
-      stage,
+  return withTransaction(async (client) => {
+    if (!client) {
+      const row = {
+        id: nextMemoryId(),
+        userId,
+        direction: 'credit',
+        amount: value,
+        reason,
+        createdAt: new Date().toISOString(),
+        stage,
+      }
+      memory.tokenLedger.unshift(row)
+      const state = await getState(userId, stage)
+      await saveState(userId, { balance: Number(state.balance || 0) + value }, stage)
+      return row
     }
-    memory.tokenLedger.unshift(row)
-    const state = await getState(userId, stage)
-    await saveState(userId, { balance: Number(state.balance || 0) + value }, stage)
-    return row
-  }
-  await p.query('BEGIN')
-  try {
-    const { rows } = await p.query(
+    const { rows } = await client.query(
       `INSERT INTO token_ledger (user_id, direction, amount, reason)
        VALUES ($1, 'credit', $2, $3)
        RETURNING id, user_id, direction, amount, reason, created_at`,
       [userId, value, reason],
     )
-    const state = await getState(userId, stage)
-    await saveState(userId, { balance: Number(state.balance || 0) + value }, stage)
-    await p.query('COMMIT')
+    const state = await getState(userId, stage, client)
+    await saveState(userId, { balance: Number(state.balance || 0) + value }, stage, client)
     return rows[0]
-  } catch (err) {
-    await p.query('ROLLBACK')
-    throw err
-  }
+  })
 }
 
 export async function listTokenLedger(userId, stage = 'production', limit = 20) {
@@ -919,59 +942,58 @@ export async function createPharmacyOrder(
   const balance = Number(state.balance || 0)
   if (balance < cost) throw new Error('insufficient HealthTokens')
 
-  const p = await ensureSchema()
   const status = cost > 0 ? 'funded' : 'requested'
 
-  if (!p) {
-    await saveState(userId, { balance: balance - cost }, stage)
-    if (cost > 0) {
-      memory.tokenLedger.unshift({
+  return withTransaction(async (client) => {
+    if (!client) {
+      await saveState(userId, { balance: balance - cost }, stage)
+      if (cost > 0) {
+        memory.tokenLedger.unshift({
+          id: nextMemoryId(),
+          userId,
+          direction: 'debit',
+          amount: cost,
+          reason: `pharmacy:${med}`,
+          createdAt: new Date().toISOString(),
+          stage,
+        })
+      }
+      const row = {
         id: nextMemoryId(),
         userId,
-        direction: 'debit',
-        amount: cost,
-        reason: `pharmacy:${med}`,
+        medication: med,
+        country: String(country).slice(0, 64),
+        tokensCost: cost,
+        status,
+        note: String(note || '').slice(0, 240),
         createdAt: new Date().toISOString(),
         stage,
-      })
+      }
+      memory.pharmacyOrders.unshift(row)
+      return row
     }
-    const row = {
-      id: nextMemoryId(),
-      userId,
-      medication: med,
-      country: String(country).slice(0, 64),
-      tokensCost: cost,
-      status,
-      note: String(note || '').slice(0, 240),
-      createdAt: new Date().toISOString(),
-      stage,
-    }
-    memory.pharmacyOrders.unshift(row)
-    return row
-  }
 
-  await p.query('BEGIN')
-  try {
+    // Re-read balance inside the transaction to avoid races.
+    const live = await getState(userId, stage, client)
+    const liveBalance = Number(live.balance || 0)
+    if (liveBalance < cost) throw new Error('insufficient HealthTokens')
+
     if (cost > 0) {
-      await p.query(
+      await client.query(
         `INSERT INTO token_ledger (user_id, direction, amount, reason)
          VALUES ($1, 'debit', $2, $3)`,
         [userId, cost, `pharmacy:${med}`],
       )
-      await saveState(userId, { balance: balance - cost }, stage)
+      await saveState(userId, { balance: liveBalance - cost }, stage, client)
     }
-    const { rows } = await p.query(
+    const { rows } = await client.query(
       `INSERT INTO pharmacy_orders (user_id, medication, country, tokens_cost, status, note)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, user_id, medication, country, tokens_cost, status, note, created_at`,
       [userId, med, String(country).slice(0, 64), cost, status, String(note || '').slice(0, 240)],
     )
-    await p.query('COMMIT')
     return rows[0]
-  } catch (err) {
-    await p.query('ROLLBACK')
-    throw err
-  }
+  })
 }
 
 export async function listPharmacyOrders(userId, stage = 'production', limit = 20) {
@@ -1532,9 +1554,9 @@ export async function createRemittance(
     compliance.amlStatus === 'cleared' &&
     Boolean(compliance.fincenReady)
 
-  if (kycRequired && !kycCleared) {
+  if (kycRequired && compliance.kycStatus === 'not_started') {
     throw new Error(
-      `KYC/AML required for transfers ≥ $${REMITTANCE_KYC_THRESHOLD_USD}. Complete Plans → Compliance first.`,
+      `KYC/AML required for transfers ≥ $${REMITTANCE_KYC_THRESHOLD_USD}. Submit KYC under Plans → Compliance first.`,
     )
   }
 
@@ -1547,6 +1569,7 @@ export async function createRemittance(
     usdAmount: Math.round(usd * 100) / 100,
     tokenAmount: Math.round(usd * 100) / 100,
     corridor: path,
+    // Pending KYC can open a transfer but cannot advance until cleared.
     status: kycCleared || !kycRequired ? 'compliance_check' : 'initiated',
     kycRequired,
     kycCleared,

@@ -9,6 +9,7 @@ import {
   enforceWriteRateLimit,
   json,
   readJson,
+  requireJsonContentType,
   requireViewer,
 } from '../lib/http.js'
 
@@ -22,6 +23,9 @@ export async function GET(request) {
 export async function POST(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
+
+  const typeOk = requireJsonContentType(request)
+  if (typeOk) return typeOk
 
   const limited = enforceWriteRateLimit(viewer.userId, 'links')
   if (limited) return limited

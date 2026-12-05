@@ -16,6 +16,10 @@ __pycache__/
 *.pyc
 backend/*.db
 
+# Large deck binaries — keep out of the published app bundle
+docs/assets/*.pptx
+docs/assets/*.ppt
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

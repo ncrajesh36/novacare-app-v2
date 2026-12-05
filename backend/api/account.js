@@ -1,10 +1,11 @@
-import { getComplianceBundle, getMembership, saveCompliance, setMembership } from '../lib/db.js'
+import { getCompliance, getComplianceBundle, getMembership, saveCompliance, setMembership } from '../lib/db.js'
 import { MEMBERSHIP_TIERS } from '../lib/defaults.js'
 import {
   badRequest,
   enforceWriteRateLimit,
   json,
   readJson,
+  requireJsonContentType,
   requireViewer,
 } from '../lib/http.js'
 
@@ -15,6 +16,10 @@ function kindFrom(request) {
   const q = new URL(request.url).searchParams.get('kind')
   if (q === 'membership' || q === 'compliance') return q
   return 'compliance'
+}
+
+function demoComplianceAllowed(viewer) {
+  return Boolean(viewer?.identity?.simulated) || process.env.ALLOW_COMPLIANCE_DEMO === '1'
 }
 
 export async function GET(request) {
@@ -31,14 +36,24 @@ export async function GET(request) {
   }
 
   const bundle = await getComplianceBundle(viewer.userId, viewer.stage)
-  return json(bundle)
+  return json({
+    ...bundle,
+    demoVerifyEnabled: demoComplianceAllowed(viewer),
+  })
 }
 
 export async function POST(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
+
+  const typeOk = requireJsonContentType(request)
+  if (typeOk) return typeOk
+
   const kind = kindFrom(request)
-  const limited = enforceWriteRateLimit(viewer.userId, kind === 'membership' ? 'membership' : 'compliance')
+  const limited = enforceWriteRateLimit(
+    viewer.userId,
+    kind === 'membership' ? 'membership' : 'compliance',
+  )
   if (limited) return limited
 
   const body = await readJson(request)
@@ -48,6 +63,18 @@ export async function POST(request) {
   if (kind === 'membership') {
     const tier = typeof body.tier === 'string' ? body.tier.trim() : ''
     if (!MEMBERSHIP_TIERS[tier]) return badRequest('invalid tier')
+    if (tier === 'total' || tier === 'family') {
+      const compliance = await getCompliance(viewer.userId, viewer.stage)
+      const ready =
+        Boolean(compliance.hipaaAck) &&
+        Boolean(compliance.encryptionAck) &&
+        (compliance.kycStatus === 'pending' || compliance.kycStatus === 'verified')
+      if (!ready) {
+        return badRequest(
+          'Total/Family Core require HIPAA + encryption acknowledgements and a submitted KYC profile (Plans → Compliance).',
+        )
+      }
+    }
     try {
       const membership = await setMembership(viewer.userId, tier, viewer.stage)
       return json({ membership })
@@ -56,15 +83,10 @@ export async function POST(request) {
     }
   }
 
+  // Clients may only submit KYC or acknowledge posture — not self-verify.
   const patch = {}
-  if (body.kycStatus) patch.kycStatus = String(body.kycStatus)
-  if (body.amlStatus) patch.amlStatus = String(body.amlStatus)
-  if (body.fincenReady != null) patch.fincenReady = Boolean(body.fincenReady)
   if (body.hipaaAck != null) patch.hipaaAck = Boolean(body.hipaaAck)
   if (body.encryptionAck != null) patch.encryptionAck = Boolean(body.encryptionAck)
-  if (body.fullName != null) patch.fullName = String(body.fullName)
-  if (body.country != null) patch.country = String(body.country)
-  if (body.idType != null) patch.idType = String(body.idType)
 
   if (body.action === 'submit_kyc') {
     patch.kycStatus = 'pending'
@@ -72,15 +94,24 @@ export async function POST(request) {
     patch.fullName = String(body.fullName || '').slice(0, 120)
     patch.country = String(body.country || '').slice(0, 64)
     patch.idType = String(body.idType || 'national_id').slice(0, 64)
-  }
-  if (body.action === 'verify_demo') {
+    if (!patch.fullName.trim()) return badRequest('fullName required')
+  } else if (body.action === 'verify_demo') {
+    if (!demoComplianceAllowed(viewer)) {
+      return badRequest(
+        'Demo verify is disabled on this host. Submit KYC for review, or enable ALLOW_COMPLIANCE_DEMO for local demos.',
+      )
+    }
     patch.kycStatus = 'verified'
     patch.amlStatus = 'cleared'
     patch.fincenReady = true
+  } else if (!Object.keys(patch).length) {
+    return badRequest('No allowed fields to update')
   }
 
-  if (!Object.keys(patch).length) return badRequest('No fields to update')
   const compliance = await saveCompliance(viewer.userId, patch, viewer.stage)
   const bundle = await getComplianceBundle(viewer.userId, viewer.stage)
-  return json({ compliance, bundle })
+  return json({
+    compliance,
+    bundle: { ...bundle, demoVerifyEnabled: demoComplianceAllowed(viewer) },
+  })
 }

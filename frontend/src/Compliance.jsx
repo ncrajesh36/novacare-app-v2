@@ -44,6 +44,7 @@ export default function Compliance() {
 
   const c = bundle?.compliance
   const posture = bundle?.posture
+  const demoVerifyEnabled = Boolean(bundle?.demoVerifyEnabled)
 
   return (
     <div className="space-y-3">
@@ -115,14 +116,21 @@ export default function Compliance() {
         >
           Submit for review
         </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => post({ action: 'verify_demo' })}
-          className="w-full rounded-full border border-teal-200 py-2 text-sm font-semibold text-teal-800 disabled:opacity-50"
-        >
-          Demo-verify KYC / AML
-        </button>
+        {demoVerifyEnabled ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => post({ action: 'verify_demo' })}
+            className="w-full rounded-full border border-teal-200 py-2 text-sm font-semibold text-teal-800 disabled:opacity-50"
+          >
+            Demo-verify KYC / AML (local only)
+          </button>
+        ) : (
+          <p className="text-[11px] text-gray-500">
+            Self-verify is disabled on the published host. Submit KYC for review; large remittances
+            wait until compliance is cleared.
+          </p>
+        )}
         <div className="flex gap-2">
           <button
             type="button"

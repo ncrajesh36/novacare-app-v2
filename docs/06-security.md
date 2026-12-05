@@ -3,27 +3,29 @@
 ## Hardening already applied
 
 - Cursor identity required on Node write/read APIs (`requireViewer`)
-- Body size limits and state field sanitization
-- Per-user row caps and write rate limits (chat, captures, appointments)
+- Body size limits (streamed) and state field sanitization
+- Per-user row caps and write rate limits (chat, captures, appointments, state, tokens)
+- JSON `Content-Type` required on state-changing API writes
+- Ledger/pharmacy money moves use a single pooled connection transaction
+- Client cannot write `balance` via `/api/state` (remittance settle only)
+- Compliance self-verify disabled on published hosts unless `ALLOW_COMPLIANCE_DEMO=1`
+- Clients cannot set `kycStatus` / `amlStatus` / `fincenReady` directly
+- Total/Family membership requires HIPAA + encryption ack and submitted KYC
+- Large deck binaries (`.pptx`) gitignored so they are not packed into the published app
 - FastAPI `/chat` requires bearer token when `DATABASE_URL` is set; does not trust client `user_id`
 - CORS locked to local Vite origins for the Python server
 - Removed tracked Python `__pycache__` bytecode from the repo
-- Removed unused empty stylesheet
 
-## Open review notes (non-blocking, for a later publish)
+## Still open (ops / platform)
 
-These were reported by Cursor’s publish security review in recent versions. Fix when ready:
-
-1. **Request body buffering** — enforce size limits before fully buffering chunked bodies in `readJson`
-2. **CSRF / Content-Type** — require JSON `Content-Type` on state-changing POSTs
-3. **Preview vs production in Postgres** — memory mode keys by stage; Postgres queries should also separate preview/production data where needed
+- Preview vs production row separation in Postgres beyond stage keys in memory mode
+- Formal KYC vendor and licensed money transmission
 
 ## Compliance scaffolding (not certification)
 
 - `/api/compliance` stores KYC/AML status, FinCEN readiness flag, HIPAA/encryption acknowledgements
 - `/api/compliance` writes append to `audit_events`
 - Declared posture is **operational scaffolding only** — not HIPAA, SOC2, or FinCEN certification
-- Sponsor funding uses `/api/remittance` (not raw ledger credit); transfers ≥ $100 require verified KYC/AML + FinCEN flag
-- State-changing token/remittance POSTs require `Content-Type: application/json`
+- Sponsor funding uses `/api/remittance` (not raw ledger credit)
 
 Do not treat this page as a substitute for a formal security audit.
