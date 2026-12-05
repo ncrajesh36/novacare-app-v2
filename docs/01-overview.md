@@ -8,12 +8,12 @@ NovaCare is a care companion web app for **patients** and **caregivers**. It is 
 
 ## Who it is for
 
-- **Patient** — daily reminders, blood-pressure capture, symptom chat, find-a-doctor flow, stored data
-- **Caregiver** — alerts overview, doctor search, wallet top-ups, stored data
+- **Patient** — NCD adherence (hypertension/diabetes), frictionless OCR/voice capture, talk, find-a-doctor
+- **Sponsor** — overseas family member funding care via HealthTokens, seeing linked adherence and pharmacy fulfillment
 
 ## Region focus
 
-The product is aimed at **Central and South America** (for example Guatemala and nearby countries). Doctor location filters use country names in that region. Named doctor records are empty until a real backend directory is connected.
+Pilots emphasize **Guatemala** and **El Salvador**, with wider Central/South America country filters. Named doctor records stay empty until the backend directory connects. See [07-ecosystem.md](./07-ecosystem.md).
 
 ## Tech at a glance
 

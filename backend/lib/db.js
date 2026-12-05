@@ -118,8 +118,10 @@ function defaultState() {
 function mapCapture(row) {
   return {
     id: Number(row.id),
+    kind: row.kind || 'bp',
     systolic: row.systolic,
     diastolic: row.diastolic,
+    glucose: row.glucose != null ? Number(row.glucose) : null,
     source: row.source,
     note: row.note || '',
     createdAt: row.created_at || row.createdAt,
@@ -291,7 +293,14 @@ export async function countCaptures(userId, stage = 'production') {
 
 export async function addCapture(
   userId,
-  { systolic, diastolic, source = 'demo', note = '' },
+  {
+    kind = 'bp',
+    systolic = 0,
+    diastolic = 0,
+    glucose = null,
+    source = 'demo',
+    note = '',
+  },
   stage = 'production',
 ) {
   const p = await ensureSchema()
@@ -303,8 +312,10 @@ export async function addCapture(
     }
     const row = {
       id: nextMemoryId(),
+      kind,
       systolic,
       diastolic,
+      glucose,
       source,
       note: note || '',
       createdAt: new Date().toISOString(),
@@ -320,10 +331,10 @@ export async function addCapture(
   }
 
   const { rows } = await p.query(
-    `INSERT INTO captures (user_id, systolic, diastolic, source, note)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, systolic, diastolic, source, note, created_at`,
-    [userId, systolic, diastolic, source, note || ''],
+    `INSERT INTO captures (user_id, kind, systolic, diastolic, glucose, source, note)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id, kind, systolic, diastolic, glucose, source, note, created_at`,
+    [userId, kind, systolic, diastolic, glucose, source, note || ''],
   )
   return mapCapture(rows[0])
 }
@@ -334,7 +345,7 @@ export async function listCaptures(userId, stage = 'production') {
     return memory.captures.get(memoryKey(userId, stage)) ?? []
   }
   const { rows } = await p.query(
-    `SELECT id, systolic, diastolic, source, note, created_at
+    `SELECT id, kind, systolic, diastolic, glucose, source, note, created_at
      FROM captures WHERE user_id = $1
      ORDER BY created_at DESC, id DESC
      LIMIT $2`,

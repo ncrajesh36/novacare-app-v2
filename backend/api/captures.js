@@ -8,6 +8,8 @@ import {
   requireViewer,
 } from '../lib/http.js'
 
+const KINDS = new Set(['bp', 'glucose', 'prescription', 'voice'])
+
 export async function GET(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
@@ -28,14 +30,8 @@ export async function POST(request) {
     return badRequest('Expected JSON body')
   }
 
-  const systolic = Number(body.systolic)
-  const diastolic = Number(body.diastolic)
-  if (!Number.isInteger(systolic) || !Number.isInteger(diastolic)) {
-    return badRequest('systolic and diastolic must be integers')
-  }
-  if (systolic < 60 || systolic > 250 || diastolic < 30 || diastolic > 150) {
-    return badRequest('reading out of expected range')
-  }
+  const kind = typeof body.kind === 'string' ? body.kind.trim() : 'bp'
+  if (!KINDS.has(kind)) return badRequest('invalid capture kind')
 
   let note = ''
   if (body.note != null) {
@@ -43,11 +39,37 @@ export async function POST(request) {
     note = body.note.trim().slice(0, MAX_CAPTURE_NOTE)
   }
 
+  let systolic = 0
+  let diastolic = 0
+  let glucose = null
+
+  if (kind === 'bp') {
+    systolic = Number(body.systolic)
+    diastolic = Number(body.diastolic)
+    if (!Number.isInteger(systolic) || !Number.isInteger(diastolic)) {
+      return badRequest('systolic and diastolic must be integers')
+    }
+    if (systolic < 60 || systolic > 250 || diastolic < 30 || diastolic > 150) {
+      return badRequest('reading out of expected range')
+    }
+  } else if (kind === 'glucose') {
+    glucose = Number(body.glucose)
+    if (!Number.isFinite(glucose) || glucose < 40 || glucose > 600) {
+      return badRequest('glucose out of expected range')
+    }
+  } else if (!note) {
+    return badRequest('note is required for this capture kind')
+  }
+
+  const source =
+    typeof body.source === 'string' && body.source.trim()
+      ? body.source.trim().slice(0, 40)
+      : `demo-${kind}`
+
   try {
-    // Demo until a real camera/OCR path exists — always mark source as demo.
     const capture = await addCapture(
       viewer.userId,
-      { systolic, diastolic, source: 'demo', note },
+      { kind, systolic, diastolic, glucose, source, note },
       viewer.stage,
     )
     return json({ capture })

@@ -10,5 +10,6 @@ This folder records what NovaCare is, how it is built, and the steps taken so fa
 | [04-features.md](./04-features.md) | Screens and user flows |
 | [05-setup.md](./05-setup.md) | Local run, PWA install, publish access |
 | [06-security.md](./06-security.md) | Hardening done and open review notes |
+| [07-ecosystem.md](./07-ecosystem.md) | Requirements from the NovaCare Ecosystem PPTX |
 
-Start with the overview, then the journey for history.
+Start with the overview, then the journey for history. See the ecosystem deck under [`assets/`](./assets/).

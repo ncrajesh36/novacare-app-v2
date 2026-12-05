@@ -14,6 +14,7 @@ Full history, architecture, features, and setup live in [`docs/`](./docs/README.
 - [Features](./docs/04-features.md)
 - [Setup & access](./docs/05-setup.md)
 - [Security](./docs/06-security.md)
+- [Ecosystem requirements (PPTX)](./docs/07-ecosystem.md)
 
 ## Repository layout
 

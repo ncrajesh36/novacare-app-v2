@@ -49,3 +49,11 @@ Chronological record of major work on NovaCare (newest items at the bottom withi
 - App slug: **novacare**
 - Visibility has been **Private** (owner Cursor sign-in required on phone unless changed to Public in Publish Settings)
 - Sample / in-memory data may appear until database and secrets are fully available to the published app
+
+## 8. Ecosystem PPTX alignment (Phase 1)
+
+- Ingested `NovaCare Ecosystem` deck into `docs/assets/` and `docs/07-ecosystem.md`
+- Renamed Caregiver → **Sponsor** (Patient–Sponsor binomial)
+- Added frictionless capture modes (BP/glucose/Rx OCR + voice NLP demos)
+- Reframed wallet as **HealthTokens**, added Pharmacy + Membership plan screens
+- Sponsor home shows linked adherence and escalation messaging for GT/SV pilots

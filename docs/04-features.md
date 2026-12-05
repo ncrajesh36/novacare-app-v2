@@ -3,7 +3,7 @@
 ## Shared chrome
 
 - Phone-framed UI on desktop; full-screen shell on mobile / installed PWA
-- Top toggle: **Patient** | **Caregiver**
+- Top toggle: **Patient** | **Sponsor** (ecosystem binomial)
 - Bottom tab navigation (role-specific)
 - Install banner (Android install prompt / iOS Add to Home Screen tip)
 - Sample-data notice when using fallback store
@@ -12,21 +12,22 @@
 
 | Tab | What users do |
 | --- | --- |
-| Home | See and toggle today’s reminders |
+| Home | NCD adherence reminders (hypertension / diabetes) |
+| Capture | Photo OCR (BP, glucose, Rx) + voice NLP demos |
 | Doctors | Search specialty/country; book when doctors exist |
-| Capture | Log systolic/diastolic reading (demo source) |
 | Reminders | Full reminder list |
 | Talk | Symptom chat → specialty → country/doctor → request |
 | Data | Browse stored state, chat, captures, appointments, meds |
 
-## Caregiver tabs
+## Sponsor tabs
 
 | Tab | What users do |
 | --- | --- |
-| Dashboard | Recent patient alerts |
-| Doctors | Same find-a-doctor experience |
-| Alerts | Full alert list |
-| Wallet | View balance and top up |
+| Home | Linked adherence %, escalation, live alerts |
+| Alerts | Full family alert list |
+| Tokens | USD funding → HealthTokens |
+| Pharmacy | Allied pharmacy fulfillment stubs |
+| Plans | Essential / Core / Total Core / Family Core |
 | Data | Same stored-data browser |
 
 ## Find a Doctor (current behavior)

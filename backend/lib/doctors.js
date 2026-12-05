@@ -1,13 +1,16 @@
-/** Country filters for Central & South America (NovaCare region). */
+/** Country filters — pilot focus Guatemala & El Salvador, then wider CA/SA. */
 export const LOCATIONS = [
   'Guatemala',
-  'Belize',
   'El Salvador',
   'Honduras',
   'Nicaragua',
   'Costa Rica',
   'Panama',
+  'Belize',
   'Colombia',
+  'Mexico',
+  'United States',
+  'Canada',
   'Venezuela',
   'Ecuador',
   'Peru',
