@@ -1,22 +1,47 @@
+function authMessage(error, reason) {
+  const code = String(error || '')
+  if (code === 'sign_in_required' || code === 'unauthorized' || code === 'missing_user') {
+    return 'Sign in with Cursor to continue (this private app needs your Cursor session). Then retry Create invite.'
+  }
+  if (reason) return `${code}: ${reason}`
+  return code
+}
+
 export async function api(path, options = {}) {
   const response = await fetch(path, {
-    credentials: 'same-origin',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      Accept: 'application/json',
       ...(options.headers || {}),
     },
     ...options,
   })
-  if (!response.ok) {
-    const text = await response.text().catch(() => '')
-    let message = text || `Request failed (${response.status})`
+
+  const text = await response.text().catch(() => '')
+  let parsed = null
+  if (text) {
     try {
-      const parsed = JSON.parse(text)
-      if (parsed?.error) message = String(parsed.error)
+      parsed = JSON.parse(text)
     } catch {
-      // keep raw text
+      // HTML login interstitial or other non-JSON
+      if (!response.ok || text.trimStart().startsWith('<!')) {
+        throw new Error(
+          response.status === 401 || response.status === 403
+            ? authMessage('sign_in_required')
+            : `Request failed (${response.status})`,
+        )
+      }
     }
-    throw new Error(message)
   }
-  return response.json()
+
+  if (!response.ok) {
+    const raw = parsed?.error || text || `Request failed (${response.status})`
+    throw new Error(authMessage(raw, parsed?.reason) || String(raw))
+  }
+
+  if (parsed == null) {
+    throw new Error('Empty or invalid JSON from API')
+  }
+  return parsed
 }

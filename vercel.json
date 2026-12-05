@@ -1,0 +1,11 @@
+{
+  "rewrites": [
+    { "source": "/api/pharmacy", "destination": "/api/tokens?kind=pharmacy" },
+    { "source": "/api/compliance", "destination": "/api/account?kind=compliance" },
+    { "source": "/api/membership", "destination": "/api/account?kind=membership" },
+    { "source": "/api/telehealth", "destination": "/api/care?kind=telehealth" },
+    { "source": "/api/psychology", "destination": "/api/care?kind=psychology" },
+    { "source": "/api/concierge", "destination": "/api/care?kind=concierge" },
+    { "source": "/api/labs", "destination": "/api/care?kind=labs" }
+  ]
+}

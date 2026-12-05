@@ -28,14 +28,27 @@ export function tooManyRequests(retryAfterSec = 60) {
   )
 }
 
-/** @returns {Promise<{ identity: object } | Response>} */
+/** @returns {Promise<{ identity: object, userId: string, stage: string } | Response>} */
 export async function requireViewer(request) {
   const identity = await requireIdentity(request)
-  if (identity instanceof Response) return identity
+  if (identity instanceof Response) {
+    // Normalize platform / helper 401 bodies so the UI can guide sign-in.
+    try {
+      const clone = identity.clone()
+      const body = await clone.json().catch(() => null)
+      const reason = body?.reason || body?.error || 'sign_in_required'
+      if (body?.error === 'sign_in_required' || identity.status === 401) {
+        return json({ error: 'unauthorized', reason: String(reason) }, 401)
+      }
+    } catch {
+      // fall through to original response
+    }
+    return identity
+  }
   const userId =
     (typeof identity.sub === 'string' && identity.sub) ||
-    (identity.userId != null ? `user:${identity.userId}` : '')
-  if (!userId) return json({ error: 'missing_user' }, 401)
+    (identity.userId != null && Number(identity.userId) > 0 ? `user:${identity.userId}` : '')
+  if (!userId) return json({ error: 'unauthorized', reason: 'missing_user' }, 401)
   return {
     identity,
     userId,

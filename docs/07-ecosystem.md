@@ -34,12 +34,25 @@ Cross-border **chronic disease & adherence** platform for **Patient–Sponsor bi
 | KYC/AML / HIPAA posture | Plans → Compliance (`/api/compliance` + audit log) |
 | Spanish pilot packaging | Bilingual GT/SV copy on Care, Doctors, Sponsor home |
 
-## Roadmap (deck) — still partner / certification work
+## Still missing from the deck (not shippable as scaffolding alone)
 
-1. **Q1 Foundation** — Live money transmission + formal KYC vendor (app has operational scaffolding)  
-2. **Q2 AI** — Hosted OCR/NLP beyond on-device Tesseract + Web Speech  
-3. **Q3 RCM** — Live pharmacy & lab partner APIs (stubs advance locally today)  
-4. **Q4 Launch** — Real pilot cohorts / clinic contracts  
+| Deck item | Gap today |
+| --- | --- |
+| Live money transmission / remittance rails | HealthTokens are an in-app ledger only — no USD bank/FinCEN transmitter |
+| Formal KYC/AML vendor + FinCEN readiness | Demo submit/verify only — not a licensed compliance stack |
+| HIPAA / SOC2 certification | Acknowledgements + audit log only |
+| Hosted clinical OCR + Central American NLP | On-device Tesseract + Web Speech (es-GT) demos |
+| Live pharmacy / lab partner APIs | Local fulfillment state machines |
+| Real eSIM provisioning | Membership flag only |
+| Live Care Concierge agents | Ticket stub, not staffed ops |
+| Conversational psychology AI | Mood check-ins, not the full deck AI module |
+| Pilot clinic contracts (GT/SV cohorts) | Seeded directory + bilingual copy only |
+
+## Invite / create-link notes
+
+- Sponsor **Create invite code** issues a short code plus a shareable `?invite=` URL
+- Private app: caller must be signed in with Cursor or APIs return unauthorized / sign_in_required
+- Pending invites are reused when the beneficiary cap is hit (avoids false failures on double-tap)
 
 ## Technical goals called out in the deck
 

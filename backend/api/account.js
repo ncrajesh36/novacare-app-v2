@@ -1,4 +1,5 @@
-import { getComplianceBundle, saveCompliance } from '../lib/db.js'
+import { getComplianceBundle, getMembership, saveCompliance, setMembership } from '../lib/db.js'
+import { MEMBERSHIP_TIERS } from '../lib/defaults.js'
 import {
   badRequest,
   enforceWriteRateLimit,
@@ -7,9 +8,28 @@ import {
   requireViewer,
 } from '../lib/http.js'
 
+function kindFrom(request) {
+  const path = new URL(request.url).pathname.replace(/\/+$/, '')
+  if (path.endsWith('/membership')) return 'membership'
+  if (path.endsWith('/compliance')) return 'compliance'
+  const q = new URL(request.url).searchParams.get('kind')
+  if (q === 'membership' || q === 'compliance') return q
+  return 'compliance'
+}
+
 export async function GET(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
+  const kind = kindFrom(request)
+
+  if (kind === 'membership') {
+    const membership = await getMembership(viewer.userId, viewer.stage)
+    return json({
+      membership: { ...membership, features: MEMBERSHIP_TIERS[membership.tier] },
+      tiers: MEMBERSHIP_TIERS,
+    })
+  }
+
   const bundle = await getComplianceBundle(viewer.userId, viewer.stage)
   return json(bundle)
 }
@@ -17,12 +37,24 @@ export async function GET(request) {
 export async function POST(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
-  const limited = enforceWriteRateLimit(viewer.userId, 'compliance')
+  const kind = kindFrom(request)
+  const limited = enforceWriteRateLimit(viewer.userId, kind === 'membership' ? 'membership' : 'compliance')
   if (limited) return limited
 
   const body = await readJson(request)
   if (body instanceof Response) return body
   if (!body || typeof body !== 'object') return badRequest('Expected JSON body')
+
+  if (kind === 'membership') {
+    const tier = typeof body.tier === 'string' ? body.tier.trim() : ''
+    if (!MEMBERSHIP_TIERS[tier]) return badRequest('invalid tier')
+    try {
+      const membership = await setMembership(viewer.userId, tier, viewer.stage)
+      return json({ membership })
+    } catch (err) {
+      return badRequest(err?.message || 'failed')
+    }
+  }
 
   const patch = {}
   if (body.kycStatus) patch.kycStatus = String(body.kycStatus)
@@ -34,7 +66,6 @@ export async function POST(request) {
   if (body.country != null) patch.country = String(body.country)
   if (body.idType != null) patch.idType = String(body.idType)
 
-  // Demo KYC submit path
   if (body.action === 'submit_kyc') {
     patch.kycStatus = 'pending'
     patch.amlStatus = 'pending'
