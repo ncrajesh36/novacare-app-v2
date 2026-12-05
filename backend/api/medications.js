@@ -1,6 +1,6 @@
 import { addMedication, listMedications } from '../lib/db.js'
 import { MAX_MED_NAME, MAX_MED_SCHEDULE, MAX_MEDICATIONS } from '../lib/defaults.js'
-import { badRequest, json, readJson, requireViewer } from '../lib/http.js'
+import { badRequest, json, readJson, requireJsonContentType, requireViewer } from '../lib/http.js'
 
 export async function GET(request) {
   const viewer = await requireViewer(request)
@@ -12,6 +12,9 @@ export async function GET(request) {
 export async function POST(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
+
+  const typeOk = requireJsonContentType(request)
+  if (typeOk) return typeOk
 
   const body = await readJson(request)
   if (body instanceof Response) return body

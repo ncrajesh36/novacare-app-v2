@@ -92,8 +92,8 @@ export default function Membership() {
       {section === 'plans' && (
         <>
           <p className="text-sm text-gray-500">
-            Flexible membership from the NovaCare ecosystem deck. Selecting a tier unlocks eSIM,
-            telehealth, psychology, and Family Core beneficiary caps in this demo.
+            Flexible membership from the NovaCare ecosystem deck. Total / Family Core need HIPAA +
+            encryption acknowledgements and a submitted KYC profile under Compliance.
           </p>
 
           {membership?.esimEnabled && (

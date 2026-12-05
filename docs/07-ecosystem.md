@@ -1,6 +1,6 @@
 # NovaCare Ecosystem requirements (from Phase 1 deck)
 
-Source: [`docs/assets/NovaCare_Ecosystem.pptx`](./assets/NovaCare_Ecosystem.pptx) — Novacore Technical Leadership, July 2026.
+Source: NovaCare Ecosystem deck (Novacore Technical Leadership, July 2026). The `.pptx` is kept out of the published app bundle; requirements are summarized in this doc.
 
 ## Product thesis
 

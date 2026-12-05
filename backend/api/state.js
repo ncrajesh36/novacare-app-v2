@@ -1,6 +1,13 @@
 import { evaluateAdherenceEscalations, getState, saveState } from '../lib/db.js'
-import { badRequest, json, readJson, requireViewer } from '../lib/http.js'
-import { sanitizeAlerts, sanitizeBalance, sanitizeReminders } from '../lib/validateState.js'
+import {
+  badRequest,
+  enforceWriteRateLimit,
+  json,
+  readJson,
+  requireJsonContentType,
+  requireViewer,
+} from '../lib/http.js'
+import { sanitizeAlerts, sanitizeReminders } from '../lib/validateState.js'
 
 export async function GET(request) {
   const viewer = await requireViewer(request)
@@ -12,6 +19,12 @@ export async function GET(request) {
 export async function PUT(request) {
   const viewer = await requireViewer(request)
   if (viewer instanceof Response) return viewer
+
+  const typeOk = requireJsonContentType(request)
+  if (typeOk) return typeOk
+
+  const limited = enforceWriteRateLimit(viewer.userId, 'state')
+  if (limited) return limited
 
   const body = await readJson(request)
   if (body instanceof Response) return body
@@ -33,10 +46,9 @@ export async function PUT(request) {
     patch.alerts = alerts.value
   }
 
+  // Balance is remittance-settled only — ignore client balance writes.
   if (body.balance !== undefined) {
-    const balance = sanitizeBalance(body.balance)
-    if (balance.error) return badRequest(balance.error)
-    patch.balance = balance.value
+    return badRequest('balance is read-only; use remittance rails to fund HealthTokens')
   }
 
   if (!Object.keys(patch).length) {
