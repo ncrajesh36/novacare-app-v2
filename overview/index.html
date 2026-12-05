@@ -31,37 +31,39 @@
   <main class="grid">
     <section class="panel">
       <h2>What this is</h2>
-      <p>Mobile-framed healthcare companion: <strong>Rosa</strong> (patient) manages reminders, BP capture, and symptom chat; <strong>Carlos</strong> (sponsor) sees alerts and tops up a wallet.</p>
+      <p>Care companion for patients and caregivers: <strong>Rosa</strong> (patient) and <strong>Carlos</strong> (sponsor) across reminders, capture, chat, tokens, and pharmacy.</p>
       <ul class="meta">
-        <li>UI repo: <code>novacare-app-v2</code></li>
-        <li>Chat API: <code>novacare-backend</code></li>
-        <li>Deployed UI: <a href="https://novacare-app-v2.vercel.app" target="_blank" rel="noreferrer">Vercel</a></li>
+        <li>Repo: <code>novacare-app-v2</code></li>
+        <li>Live app: <a href="https://novacare.apps.grok.bot" target="_blank" rel="noreferrer">novacare.apps.grok.bot</a></li>
+        <li>Docs: <code>docs/</code> (overview, architecture, setup)</li>
       </ul>
     </section>
 
     <section class="panel">
       <h2>How to run</h2>
       <ol class="steps">
-        <li><code>npm install && npm run dev</code> → Vite UI (~5173)</li>
-        <li>In <code>novacare-backend</code>: <code>uvicorn main:app --reload --port 8000</code></li>
-        <li>Point <code>src/Chat.jsx</code> at <code>http://localhost:8000/chat</code> (or set the base above and probe)</li>
+        <li><code>npm install && npm run dev</code> → Vite UI + local <code>/api</code></li>
+        <li>Optional Python chat: <code>npm run backend</code> (port 8000)</li>
+        <li>Talk screen uses same-origin <code>/api/chat</code> via Vite middleware</li>
         <li>This overview: <code>python3 -m http.server 8085</code> in <code>overview/</code></li>
       </ol>
     </section>
 
     <section class="panel span-2">
       <h2>Architecture</h2>
-      <pre class="arch" aria-label="Architecture diagram">Browser (Vite + React phone shell)
+      <pre class="arch" aria-label="Architecture diagram">Browser (frontend/ — Vite + React + PWA)
   App.jsx — role: Rosa | Carlos + tab bar
-    Patient: ReminderList, Capture, Chat
-    Sponsor: AlertList, Wallet
+    Patient: ReminderList, Capture, FindDoctor, Chat, DataBrowser
+    Sponsor: SponsorDashboard, AlertList, Wallet/Tokens, Pharmacy, Membership
         │
-        │  POST /chat  { message, session_id }
+        │  same-origin /api/*  (Vite middleware → backend/api)
         ▼
-FastAPI (novacare-backend/main.py)
-  intent → cause hints → doctor recommend → book yes/no
-  in-memory sessions · optional Ollama via ai.py
-  SQLite appointments/chats (db.py) — mostly unused by UI today</pre>
+Node handlers (backend/api + backend/lib)
+  chatEngine · doctors · Postgres (DATABASE_URL) or in-memory store
+        │
+        │  optional
+        ▼
+Python FastAPI (backend/python) via npm run backend :8000</pre>
     </section>
 
     <section class="panel">
@@ -73,9 +75,12 @@ FastAPI (novacare-backend/main.py)
         <tbody>
           <tr><td>Rosa</td><td>Home / Reminders</td><td><code>ReminderList.jsx</code></td></tr>
           <tr><td>Rosa</td><td>Capture</td><td><code>Capture.jsx</code></td></tr>
-          <tr><td>Rosa</td><td>Talk</td><td><code>Chat.jsx</code></td></tr>
-          <tr><td>Carlos</td><td>Dashboard / Alerts</td><td><code>AlertList.jsx</code></td></tr>
-          <tr><td>Carlos</td><td>Wallet</td><td><code>Wallet.jsx</code></td></tr>
+          <tr><td>Rosa</td><td>Doctors</td><td><code>FindDoctor.jsx</code></td></tr>
+          <tr><td>Rosa</td><td>Talk</td><td><code>Chat.jsx</code> → <code>/api/chat</code></td></tr>
+          <tr><td>Rosa</td><td>Data</td><td><code>DataBrowser.jsx</code></td></tr>
+          <tr><td>Carlos</td><td>Home / Alerts</td><td><code>SponsorDashboard.jsx</code> / <code>AlertList.jsx</code></td></tr>
+          <tr><td>Carlos</td><td>Tokens</td><td><code>Wallet.jsx</code></td></tr>
+          <tr><td>Carlos</td><td>Pharmacy / Plans</td><td><code>Pharmacy.jsx</code> / <code>Membership.jsx</code></td></tr>
         </tbody>
       </table>
     </section>
@@ -83,10 +88,11 @@ FastAPI (novacare-backend/main.py)
     <section class="panel">
       <h2>Data flows</h2>
       <ul class="flows">
-        <li><span>Reminders</span> confirm → sponsor alert (client state)</li>
-        <li><span>Capture</span> simulated BP → sponsor alert</li>
-        <li><span>Wallet</span> top-up → balance + alert</li>
-        <li><span>Chat</span> only path that hits the network</li>
+        <li><span>Reminders</span> confirm → sponsor alert</li>
+        <li><span>Capture</span> OCR / BP reading → stored capture</li>
+        <li><span>Chat</span> symptoms → specialty → book request</li>
+        <li><span>Tokens</span> wallet / HealthToken ledger</li>
+        <li><span>Pharmacy</span> order flow for sponsor</li>
       </ul>
     </section>
 
@@ -95,29 +101,31 @@ FastAPI (novacare-backend/main.py)
       <div class="cards" id="probeCards">
         <article class="card" data-id="health">
           <header><h3>GET /</h3><span class="pill" data-pill>idle</span></header>
-          <p class="hint">Backend health</p>
+          <p class="hint">Optional Python backend health</p>
           <pre class="raw">—</pre>
         </article>
         <article class="card" data-id="chat">
           <header><h3>POST /chat</h3><span class="pill" data-pill>idle</span></header>
-          <p class="hint">Greeting probe</p>
+          <p class="hint">Python FastAPI greeting probe</p>
           <pre class="raw">—</pre>
         </article>
         <article class="card" data-id="ui-hint">
-          <header><h3>UI Chat.jsx URL</h3><span class="pill" data-pill>info</span></header>
-          <p class="hint">Hardcoded in source (verify matches your API)</p>
-          <pre class="raw">https://web-production-65fd8.up.railway.app/chat
-(Railway returned 404 Application not found when last probed)</pre>
+          <header><h3>Primary UI chat path</h3><span class="pill" data-pill>info</span></header>
+          <p class="hint">Used by <code>frontend/src/chatAssistant.js</code></p>
+          <pre class="raw">same-origin POST /api/chat
+(via Vite middleware → backend/api/chat.js)
+
+Python :8000 is optional; set the base above to probe it.</pre>
         </article>
       </div>
     </section>
 
     <section class="panel span-2">
-      <h2>Known gaps</h2>
+      <h2>Notes</h2>
       <ul>
-        <li><code>novacare-app-v2/backend/</code> has helpers + SQLite but <strong>no checked-in <code>main.py</code></strong> — use <code>novacare-backend</code>.</li>
-        <li>Reminders, capture, wallet, alerts are <strong>in-memory only</strong>.</li>
-        <li>Production Railway chat host may be retired; prefer local uvicorn while developing.</li>
+        <li>Product docs in <code>docs/</code> are the long-form source of truth; this page is the quick local map + probes.</li>
+        <li>With <code>DATABASE_URL</code>, data uses Postgres; otherwise an in-memory sample store.</li>
+        <li>Probe CORS: open this overview and the API on hosts that allow the request, or probe from the same machine with CORS enabled on the Python app.</li>
       </ul>
     </section>
   </main>

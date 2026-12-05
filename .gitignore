@@ -9,8 +9,12 @@ lerna-debug.log*
 
 node_modules
 dist
+dev-dist
 dist-ssr
 *.local
+__pycache__/
+*.pyc
+backend/*.db
 
 # Editor directories and files
 .vscode/*

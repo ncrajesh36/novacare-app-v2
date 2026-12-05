@@ -1,0 +1,56 @@
+import { creditTokens, getState, listTokenLedger } from '../lib/db.js'
+import {
+  badRequest,
+  enforceWriteRateLimit,
+  json,
+  readJson,
+  requireViewer,
+} from '../lib/http.js'
+
+export async function GET(request) {
+  const viewer = await requireViewer(request)
+  if (viewer instanceof Response) return viewer
+  const state = await getState(viewer.userId, viewer.stage)
+  const ledger = await listTokenLedger(viewer.userId, viewer.stage)
+  return json({
+    balance: state.balance,
+    tokens: Math.round(Number(state.balance || 0)),
+    ledger,
+  })
+}
+
+export async function POST(request) {
+  const viewer = await requireViewer(request)
+  if (viewer instanceof Response) return viewer
+
+  const limited = enforceWriteRateLimit(viewer.userId, 'tokens')
+  if (limited) return limited
+
+  const body = await readJson(request)
+  if (body instanceof Response) return body
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return badRequest('Expected JSON body')
+  }
+
+  const amount = Number(body.amount)
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 5000) {
+    return badRequest('amount must be between 1 and 5000')
+  }
+
+  try {
+    const entry = await creditTokens(
+      viewer.userId,
+      amount,
+      typeof body.reason === 'string' ? body.reason.slice(0, 120) : 'sponsor_funding',
+      viewer.stage,
+    )
+    const state = await getState(viewer.userId, viewer.stage)
+    return json({
+      entry,
+      balance: state.balance,
+      tokens: Math.round(Number(state.balance || 0)),
+    })
+  } catch (err) {
+    return badRequest(err?.message || 'funding failed')
+  }
+}
