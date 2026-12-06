@@ -3,7 +3,8 @@
 ## Shared chrome
 
 - Phone-framed UI on desktop; full-screen shell on mobile / installed PWA
-- Top toggle: **Patient** | **Sponsor** (ecosystem binomial)
+- **Role gate** on first open: choose **Patient** or **Sponsor / caretaker** (persisted; `?role=` / `?invite=` deep links)
+- Separate shells per role (no always-on toggle); quiet “Switch role (demo)” footer for reviewers
 - Bottom tab navigation (role-specific)
 - Install banner (Android install prompt / iOS Add to Home Screen tip)
 - Sample-data notice when using fallback store

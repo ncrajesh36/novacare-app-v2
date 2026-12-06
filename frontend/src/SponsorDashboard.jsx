@@ -54,8 +54,9 @@ export default function SponsorDashboard({ reminders = [], alerts = [] }) {
 
       {!linked && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
-          No active patient link yet. Create an invite code above. For a same-device demo, switch to
-          Patient and join that code. Family Core allows up to 3 beneficiaries.
+          No active patient link yet. Create an invite code above. For a same-device demo, use
+          “Switch role (demo)” then join that code as Patient. Family Core allows up to 3
+          beneficiaries.
         </p>
       )}
 
