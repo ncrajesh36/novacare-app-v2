@@ -89,8 +89,8 @@ export default function FindDoctor({ onBooked }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-500">
-        Pilot directory for Guatemala &amp; El Salvador — busca por especialidad o país.
-        Wider CA/SA filters stay available as partner feeds connect.
+        Dummy pilot doctors for every specialty (fever, headache, cough, rash, chest pain, and
+        more) in Guatemala &amp; El Salvador — pick one to request an appointment.
       </p>
 
       <label className="flex items-center gap-2 rounded-2xl border border-gray-200 bg-gray-50 px-3 py-2">
@@ -98,7 +98,7 @@ export default function FindDoctor({ onBooked }) {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Specialty or concern"
+          placeholder="Symptom, specialty, or doctor name"
           className="w-full bg-transparent text-sm outline-none placeholder:text-gray-400"
         />
       </label>
@@ -144,7 +144,7 @@ export default function FindDoctor({ onBooked }) {
           <Stethoscope size={22} className="mx-auto text-gray-300" />
           <p className="mt-2 text-sm font-medium text-gray-700">No doctors in this filter</p>
           <p className="mt-1 text-xs text-gray-500">
-            Try Guatemala or El Salvador — the Phase 1 pilot catalog is seeded there.
+            Clear filters or search a symptom like fever, headache, cough, or rash.
           </p>
         </div>
       ) : (
