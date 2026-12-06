@@ -27,10 +27,11 @@ novacare-app-v2/
 ## Request flow (published / local Vite)
 
 1. Browser loads the React app from `frontend/`
-2. UI calls `/api/...` with same-origin credentials
-3. Handlers in `backend/api/` use `requireViewer` (Cursor identity)
-4. Data is scoped by `userId` (+ stage in memory mode)
-5. When `DATABASE_URL` is set, `backend/lib/db.js` uses Postgres; otherwise in-memory sample store
+2. `RoleGate` (or `?role=` / saved role) opens **PatientApp** or **SponsorApp** shells
+3. UI calls `/api/...` with same-origin credentials
+4. Handlers in `backend/api/` use `requireViewer` (Cursor identity)
+5. Data is scoped by `userId` (+ stage in memory mode)
+6. When `DATABASE_URL` is set, `backend/lib/db.js` uses Postgres; otherwise in-memory sample store
 
 ## Chat booking flow
 
