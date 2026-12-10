@@ -2,8 +2,13 @@
 
 Slide deck for stakeholders: what we built, how it looks, and how it helps the public in Central & South America.
 
-**Download (PowerPoint):** [presentations/NovaCare-Product-Overview.pptx](./presentations/NovaCare-Product-Overview.pptx)  
-Also available as a walkthrough artifact: `/opt/cursor/artifacts/NovaCare-Product-Overview.pptx`
+**View (PDF — opens in Cursor/browser):** [presentations/NovaCare-Product-Overview.pdf](./presentations/NovaCare-Product-Overview.pdf)  
+**Download (PowerPoint):** [presentations/NovaCare-Product-Overview.pptx](./presentations/NovaCare-Product-Overview.pptx)
+
+> **Note:** Cursor’s editor cannot open `.pptx` (it is a binary ZIP). Use the **PDF**, or download the PPTX and open it in PowerPoint / Google Slides / LibreOffice.
+
+Artifacts (this agent run):  
+`/opt/cursor/artifacts/NovaCare-Product-Overview.pdf` · `/opt/cursor/artifacts/NovaCare-Product-Overview.pptx`
 
 **Live app:** https://novacare.apps.grok.bot (Private — Cursor sign-in)
 
