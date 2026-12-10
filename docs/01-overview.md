@@ -2,18 +2,20 @@
 
 ## What NovaCare is
 
-NovaCare is a care companion web app for **patients** and **caregivers**. It is shaped like a mobile phone UI, works as a **Progressive Web App (PWA)** on Android and iOS, and is published as a Cursor Live App.
+NovaCare is a care companion web app for **patients** and **sponsors** (family caretakers). It is shaped like a mobile phone UI, works as a **Progressive Web App (PWA)** on Android and iOS, and is published as a Cursor Live App.
 
 **Live URL:** https://novacare.apps.grok.bot
 
 ## Who it is for
 
 - **Patient** — NCD adherence (hypertension/diabetes), frictionless OCR/voice capture, talk, find-a-doctor
-- **Sponsor** — overseas family member funding care via HealthTokens, seeing linked adherence and pharmacy fulfillment
+- **Sponsor / caretaker** — overseas family member funding care via HealthTokens, seeing linked adherence and pharmacy fulfillment
+
+Entry uses a **RoleGate** (Patient vs Sponsor shells), not a permanent top toggle. See [04-features.md](./04-features.md) and [08-status-and-tasks.md](./08-status-and-tasks.md).
 
 ## Region focus
 
-Pilots emphasize **Guatemala** and **El Salvador**, with wider Central/South America country filters. Named doctor records stay empty until the backend directory connects. See [07-ecosystem.md](./07-ecosystem.md).
+Pilots emphasize **Guatemala** and **El Salvador**, with wider Central/South America country filters. A **dummy doctor directory** covers every symptom specialty for booking demos; live clinic partners remain a later gap. See [07-ecosystem.md](./07-ecosystem.md).
 
 ## Tech at a glance
 

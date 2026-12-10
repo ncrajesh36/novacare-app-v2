@@ -39,12 +39,13 @@
 ## Find a Doctor (current behavior)
 
 - Specialty and **country** filters (Central & South America)
-- Pilot names seeded for **Guatemala** and **El Salvador**
+- Dummy pilot names seeded for **every specialty** in **Guatemala** and **El Salvador**
+- Search also matches symptom/focus tags (fever, headache, rash, …)
 - Booking saves appointments as **requested**
 
 ## Talk / appointment request
 
 - Does **not** instantly confirm a clinic slot
 - Asks user to pick a specialty from symptom-based options
-- Then country or a named doctor from the catalog
+- Then a **named doctor** from the catalog (country fallback only if catalog empty)
 - Saves appointment as **requested**

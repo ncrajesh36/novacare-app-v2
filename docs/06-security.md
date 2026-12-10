@@ -22,8 +22,12 @@
 
 ## Still open (ops / platform)
 
-- Preview vs production row separation in Postgres beyond stage keys in memory mode
+- Preview vs production row separation in Postgres beyond stage keys in memory mode (stage not fully enforced in SQL filters)
+- Pharmacy HealthToken debit atomicity (balance check / row lock under concurrency)
+- Pharmacy fulfillment advance should not be patient-self-serve through shipped/delivered without a provider gate
 - Formal KYC vendor and licensed money transmission
+
+See the task board: [08-status-and-tasks.md](./08-status-and-tasks.md).
 
 ## Compliance scaffolding (not certification)
 
