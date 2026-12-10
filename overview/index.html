@@ -31,11 +31,11 @@
   <main class="grid">
     <section class="panel">
       <h2>What this is</h2>
-      <p>Care companion for patients and caregivers: <strong>Rosa</strong> (patient) and <strong>Carlos</strong> (sponsor) across reminders, capture, chat, tokens, and pharmacy.</p>
+      <p>Care companion for the Patient–Sponsor binomial: separate <strong>Patient</strong> and <strong>Sponsor / caretaker</strong> shells after a RoleGate, covering adherence, capture, doctors, tokens, and pharmacy.</p>
       <ul class="meta">
         <li>Repo: <code>novacare-app-v2</code></li>
         <li>Live app: <a href="https://novacare.apps.grok.bot" target="_blank" rel="noreferrer">novacare.apps.grok.bot</a></li>
-        <li>Docs: <code>docs/</code> (overview, architecture, setup)</li>
+        <li>Docs: <code>docs/</code> — see <code>08-status-and-tasks.md</code> for till-date board</li>
       </ul>
     </section>
 
@@ -52,8 +52,8 @@
     <section class="panel span-2">
       <h2>Architecture</h2>
       <pre class="arch" aria-label="Architecture diagram">Browser (frontend/ — Vite + React + PWA)
-  App.jsx — role: Rosa | Carlos + tab bar
-    Patient: ReminderList, Capture, FindDoctor, Chat, DataBrowser
+  App.jsx — RoleGate → PatientApp | SponsorApp
+    Patient: ReminderList, Capture, FindDoctor, CareSuite, Chat
     Sponsor: SponsorDashboard, AlertList, Wallet/Tokens, Pharmacy, Membership
         │
         │  same-origin /api/*  (Vite middleware → backend/api)
@@ -73,14 +73,13 @@ Python FastAPI (backend/python) via npm run backend :8000</pre>
           <tr><th>Role</th><th>Tab</th><th>Module</th></tr>
         </thead>
         <tbody>
-          <tr><td>Rosa</td><td>Home / Reminders</td><td><code>ReminderList.jsx</code></td></tr>
-          <tr><td>Rosa</td><td>Capture</td><td><code>Capture.jsx</code></td></tr>
-          <tr><td>Rosa</td><td>Doctors</td><td><code>FindDoctor.jsx</code></td></tr>
-          <tr><td>Rosa</td><td>Talk</td><td><code>Chat.jsx</code> → <code>/api/chat</code></td></tr>
-          <tr><td>Rosa</td><td>Data</td><td><code>DataBrowser.jsx</code></td></tr>
-          <tr><td>Carlos</td><td>Home / Alerts</td><td><code>SponsorDashboard.jsx</code> / <code>AlertList.jsx</code></td></tr>
-          <tr><td>Carlos</td><td>Tokens</td><td><code>Wallet.jsx</code></td></tr>
-          <tr><td>Carlos</td><td>Pharmacy / Plans</td><td><code>Pharmacy.jsx</code> / <code>Membership.jsx</code></td></tr>
+          <tr><td>Patient</td><td>Home / Reminders</td><td><code>PatientApp</code> · <code>ReminderList</code></td></tr>
+          <tr><td>Patient</td><td>Capture</td><td><code>Capture.jsx</code></td></tr>
+          <tr><td>Patient</td><td>Doctors / Care</td><td><code>FindDoctor</code> · <code>CareSuite</code></td></tr>
+          <tr><td>Patient</td><td>Talk</td><td><code>Chat.jsx</code> → <code>/api/chat</code></td></tr>
+          <tr><td>Sponsor</td><td>Home / Alerts</td><td><code>SponsorDashboard</code> · <code>AlertList</code></td></tr>
+          <tr><td>Sponsor</td><td>Tokens</td><td><code>Wallet.jsx</code> · remittance rails</td></tr>
+          <tr><td>Sponsor</td><td>Pharmacy / Plans</td><td><code>Pharmacy</code> · <code>Membership</code></td></tr>
         </tbody>
       </table>
     </section>
@@ -90,9 +89,10 @@ Python FastAPI (backend/python) via npm run backend :8000</pre>
       <ul class="flows">
         <li><span>Reminders</span> confirm → sponsor alert</li>
         <li><span>Capture</span> OCR / BP reading → stored capture</li>
-        <li><span>Chat</span> symptoms → specialty → book request</li>
-        <li><span>Tokens</span> wallet / HealthToken ledger</li>
-        <li><span>Pharmacy</span> order flow for sponsor</li>
+        <li><span>Chat</span> symptoms → specialty → named doctor → book request</li>
+        <li><span>Tokens</span> remittance → queued_for_provider (no client mint)</li>
+        <li><span>Pharmacy</span> server catalog debit + fulfillment advance</li>
+        <li><span>Role</span> RoleGate / <code>?role=</code> / invite deep link</li>
       </ul>
     </section>
 
